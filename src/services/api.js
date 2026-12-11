@@ -21,3 +21,33 @@ export async function apiFetch(path, { method = 'GET', body } = {}) {
   }
   return data;
 }
+
+// File upload (form-data). fetch upload ni progress nathi aapto, etle XMLHttpRequest vapriye.
+// onProgress(0..100) upload thata vaare vaar aave che.
+export function apiUpload(path, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append('file', file);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_URL}${path}`);
+    const token = getSession()?.token;
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
+      const err = new Error(data.error || 'File upload na thai');
+      err.status = xhr.status;
+      reject(err);
+    };
+    xhr.onerror = () => reject(new Error('Server sathe connect nathi thatu'));
+    xhr.send(form);
+  });
+}

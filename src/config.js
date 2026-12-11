@@ -12,3 +12,10 @@ export const SOCKET_URL = trimSlash(process.env.REACT_APP_SOCKET_URL || API_URL)
 
 // ---------- Storage ----------
 export const SESSION_KEY = process.env.REACT_APP_SESSION_KEY || 'session';
+
+// ---------- File Upload ----------
+// Backend na MAX_FILE_SIZE_MB jetlu j rakho
+export const MAX_FILE_SIZE_MB = Number(process.env.REACT_APP_MAX_FILE_SIZE_MB) || 10;
+
+// Ek vaar ma vadhu ma vadhu ketli file mokli shakay
+export const MAX_FILES = Number(process.env.REACT_APP_MAX_FILES) || 10;
