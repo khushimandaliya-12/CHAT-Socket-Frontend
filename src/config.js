@@ -19,3 +19,9 @@ export const MAX_FILE_SIZE_MB = Number(process.env.REACT_APP_MAX_FILE_SIZE_MB) |
 
 // Ek vaar ma vadhu ma vadhu ketli file mokli shakay
 export const MAX_FILES = Number(process.env.REACT_APP_MAX_FILES) || 10;
+
+// Potano message ketla minute sudhi edit kari shakay (backend na MESSAGE_EDIT_MINUTES jetlu j). 0 = hammesha.
+export const MESSAGE_EDIT_MINUTES = Math.max(Number(process.env.REACT_APP_MESSAGE_EDIT_MINUTES ?? 0) || 0, 0);
+
+// Delete karya pachhi ketla second sudhi "Undo" kari shakay
+export const DELETE_UNDO_SECONDS = Number(process.env.REACT_APP_DELETE_UNDO_SECONDS) || 5;

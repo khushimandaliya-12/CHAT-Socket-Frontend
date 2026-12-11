@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_FILES } from '../../config';
 import { formatDuration } from '../../utils/file';
 import EmojiPicker from './EmojiPicker';
@@ -16,13 +16,21 @@ function Composer({
   uploading,
   voice, // useVoiceRecorder() nu result
   onSendVoice,
+  banner, // box ni upar patti (reply / edit), na hoy to null
+  editing, // message edit thay che? (to file/mic buttons nahi)
+  onEscape, // Esc dabave tyare (reply/edit radd)
 }) {
   const [showEmoji, setShowEmoji] = useState(false);
   const inputRef = useRef(null);
   const fileRef = useRef(null);
   const mediaRef = useRef(null);
 
-  const canSend = (text.trim() || hasFiles) && !uploading;
+  const canSend = (text.trim() || hasFiles || editing) && !uploading;
+
+  // Reply/edit chalu thay tyare text box ma cursor muko
+  useEffect(() => {
+    if (banner) inputRef.current?.focus();
+  }, [banner]);
 
   // Emoji cursor hoy tya j muko (chhelle nahi)
   const addEmoji = (emoji) => {
@@ -45,7 +53,7 @@ function Composer({
     return (
       <div className="composer-wrap">
         <div className="composer recording">
-          <button type="button" className="composer-icon danger" onClick={voice.cancel} title="Radd karo">
+          <button type="button" className="composer-icon danger" onClick={voice.cancel} title="Cancel">
             <TrashIcon />
           </button>
           <span className="rec-dot" />
@@ -61,6 +69,7 @@ function Composer({
 
   return (
     <form className="composer-wrap" onSubmit={onSubmit}>
+      {banner}
       {showEmoji && <EmojiPicker onPick={addEmoji} onClose={() => setShowEmoji(false)} />}
 
       {/* chhupa file input: 📎 = koi pan file, 🖼️ = fakt photo/video */}
@@ -74,7 +83,8 @@ function Composer({
           value={text}
           onChange={(e) => onTextChange(e.target.value)}
           onPaste={onPaste}
-          placeholder={hasFiles ? 'Caption lakho (optional)...' : 'Message lakho...'}
+          onKeyDown={(e) => e.key === 'Escape' && onEscape?.()}
+          placeholder={editing ? 'Message sudharo...' : hasFiles ? 'Caption lakho (optional)...' : 'Message lakho...'}
         />
         <button
           type="button"
@@ -85,33 +95,37 @@ function Composer({
         >
           <EmojiIcon />
         </button>
-        <button
-          type="button"
-          className="composer-icon"
-          onClick={() => fileRef.current.click()}
-          disabled={uploading}
-          title={`File mokalo (ek vaar ma ${MAX_FILES} sudhi)`}
-        >
-          <AttachIcon />
-        </button>
-        <button
-          type="button"
-          className="composer-icon"
-          onClick={() => mediaRef.current.click()}
-          disabled={uploading}
-          title="Photo / video mokalo"
-        >
-          <ImageIcon />
-        </button>
-        <button
-          type="button"
-          className="composer-icon"
-          onClick={voice.start}
-          disabled={uploading}
-          title="Voice message"
-        >
-          <MicIcon />
-        </button>
+        {!editing && (
+          <>
+            <button
+              type="button"
+              className="composer-icon"
+              onClick={() => fileRef.current.click()}
+              disabled={uploading}
+              title={`File mokalo (ek vaar ma ${MAX_FILES} sudhi)`}
+            >
+              <AttachIcon />
+            </button>
+            <button
+              type="button"
+              className="composer-icon"
+              onClick={() => mediaRef.current.click()}
+              disabled={uploading}
+              title="Photo / video mokalo"
+            >
+              <ImageIcon />
+            </button>
+            <button
+              type="button"
+              className="composer-icon"
+              onClick={voice.start}
+              disabled={uploading}
+              title="Voice message"
+            >
+              <MicIcon />
+            </button>
+          </>
+        )}
         <span className="composer-divider" />
         <button
           type="submit"

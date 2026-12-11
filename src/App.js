@@ -31,8 +31,26 @@ function App() {
     };
     socket.on('connect_error', onError);
 
+    // Connection tutyu ane pote fari na jodaay (server e kadhi nakhyu) -> fari jodo
+    const onDisconnect = (reason) => {
+      if (reason === 'io server disconnect') socket.connect();
+    };
+    socket.on('disconnect', onDisconnect);
+
+    // Tab par pacha aavo tyare connection na hoy to fari jodo (sleep / net gayu hoy to)
+    const ensureConnected = () => {
+      if (!document.hidden && !socket.connected) socket.connect();
+    };
+    document.addEventListener('visibilitychange', ensureConnected);
+    window.addEventListener('focus', ensureConnected);
+    window.addEventListener('online', ensureConnected);
+
     return () => {
       socket.off('connect_error', onError);
+      socket.off('disconnect', onDisconnect);
+      document.removeEventListener('visibilitychange', ensureConnected);
+      window.removeEventListener('focus', ensureConnected);
+      window.removeEventListener('online', ensureConnected);
       socket.disconnect();
     };
   }, [session]);
