@@ -7,6 +7,11 @@ button { cursor: pointer; border: none; }
 .login form { background: #fff; padding: 32px; border-radius: 8px; width: 300px; display: flex; flex-direction: column; gap: 12px; }
 .login input { padding: 10px; border: 1px solid #ccc; border-radius: 6px; }
 .login button { padding: 10px; background: #00a884; color: #fff; border-radius: 6px; font-weight: 600; }
+.login h2, .login h3 { margin: 0; text-align: center; }
+.login h3 { font-size: 15px; font-weight: 500; color: #555; }
+.login button:disabled { opacity: 0.6; cursor: default; }
+.login .switch { margin: 0; font-size: 14px; text-align: center; color: #555; }
+.login .link-btn { padding: 0; background: none; color: #00a884; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .error { color: #c00; margin: 0; font-size: 14px; }
 
 /* ---------- Layout ---------- */
@@ -19,7 +24,7 @@ button { cursor: pointer; border: none; }
 .user { padding: 12px 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; border-bottom: 1px solid #f0f2f5; }
 .user:hover { background: #f5f6f6; }
 .user.active { background: #f0f2f5; }
-.avatar { width: 36px; height: 36px; border-radius: 50%; background: #00a884; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
+.avatar { position: relative; width: 36px; height: 36px; border-radius: 50%; background: #00a884; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
 
 /* ---------- Chat ---------- */
 .chat { flex: 1; display: flex; flex-direction: column; background: #efeae2; }
@@ -36,3 +41,13 @@ button { cursor: pointer; border: none; }
 /* ---------- Notification ---------- */
 .badge { margin-left: auto; background: #25d366; color: #fff; border-radius: 12px; min-width: 22px; height: 22px; padding: 0 6px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .notif-btn { width: calc(100% - 24px); margin: 12px; padding: 10px; background: #e7fce3; color: #008069; border-radius: 6px; font-weight: 600; }
+
+/* ---------- Online / Last seen ---------- */
+.online-dot { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #25d366; border: 2px solid #fff; }
+.chat-head-info { display: flex; flex-direction: column; line-height: 1.2; }
+.chat-head-info .status { font-size: 12px; color: #667781; }
+.chat-head-info .status.online { color: #00a884; }
+
+/* ---------- Typing ---------- */
+.user-info { display: flex; flex-direction: column; line-height: 1.2; }
+.typing { color: #00a884; font-size: 12px; font-style: italic; }

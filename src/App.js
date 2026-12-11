@@ -1,23 +1,43 @@
-import { useState } from 'react';
-import Login from './Login';
-import Chat from './Chat';
-import './App.css';
+import { useEffect, useState } from 'react';
+import Login from './pages/Login/Login';
+import Chat from './pages/Chat/Chat';
+import socket from './services/socket';
+import { getSession, saveSession, clearSession } from './utils/session';
+import './styles/App.css';
 
 function App() {
-  // sessionStorage = dar TAB nu alag. Etle 2 tab ma 2 alag user thi login kari shako (testing mate saru)
-  const [me, setMe] = useState(() => JSON.parse(sessionStorage.getItem('me') || 'null'));
+  // session = { user: { id, name }, token }. Refresh pachhi pan sessionStorage mathi pacho male.
+  const [session, setSession] = useState(getSession);
 
-  const login = (user) => {
-    sessionStorage.setItem('me', JSON.stringify(user));
-    setMe(user);
+  const login = (data) => {
+    saveSession(data);
+    setSession(data);
   };
 
   const logout = () => {
-    sessionStorage.removeItem('me');
-    setMe(null);
+    clearSession();
+    setSession(null);
   };
 
-  return me ? <Chat me={me} onLogout={logout} /> : <Login onLogin={login} />;
+  // Login hoy tyare j socket connect karo, ane token sathe (server e check karse)
+  useEffect(() => {
+    if (!session) return;
+    socket.auth = { token: session.token };
+    socket.connect();
+
+    // Token khotu ke expire thai gayu -> server connection na aape -> login screen par pacha
+    const onError = (err) => {
+      if (err.message === 'unauthorized') logout();
+    };
+    socket.on('connect_error', onError);
+
+    return () => {
+      socket.off('connect_error', onError);
+      socket.disconnect();
+    };
+  }, [session]);
+
+  return session ? <Chat me={session.user} onLogout={logout} /> : <Login onLogin={login} />;
 }
 
 export default App;

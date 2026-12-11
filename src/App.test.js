@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('renders learn react link', () => {
+// Login na hoy tyare Login screen dekhavi joie
+test('login screen dekhay che', () => {
+  sessionStorage.clear();
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  expect(screen.getByPlaceholderText(/tamaru naam/i)).toBeInTheDocument();
+  expect(screen.getByPlaceholderText(/^password$/i)).toBeInTheDocument();
 });
