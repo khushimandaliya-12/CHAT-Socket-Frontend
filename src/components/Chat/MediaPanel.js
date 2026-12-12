@@ -23,7 +23,7 @@ function MediaPanel({ user, messages, onOpenImage, onClose }) {
   return (
     <aside className="media-panel">
       <div className="media-head">
-        <button type="button" onClick={onClose} title="Bandh karo">✕</button>
+        <button type="button" onClick={onClose} title="Close">✕</button>
         <b>{user.name} - media</b>
       </div>
       <div className="media-tabs">
@@ -40,7 +40,7 @@ function MediaPanel({ user, messages, onOpenImage, onClose }) {
       </div>
 
       <div className="media-body">
-        {list.length === 0 && <p className="hint">Haju kai mokalyu nathi</p>}
+        {list.length === 0 && <p className="hint">Nothing shared yet</p>}
 
         {tab === 'image' && (
           <div className="media-grid">

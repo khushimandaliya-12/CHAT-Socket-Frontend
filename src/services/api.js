@@ -15,7 +15,7 @@ export async function apiFetch(path, { method = 'GET', body } = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.error || 'Kaik bhool thai');
+    const err = new Error(data.error || 'Something went wrong');
     err.status = res.status;
     throw err;
   }
@@ -43,11 +43,11 @@ export function apiUpload(path, file, onProgress) {
         data = JSON.parse(xhr.responseText);
       } catch {}
       if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
-      const err = new Error(data.error || 'File upload na thai');
+      const err = new Error(data.error || 'File upload failed');
       err.status = xhr.status;
       reject(err);
     };
-    xhr.onerror = () => reject(new Error('Server sathe connect nathi thatu'));
+    xhr.onerror = () => reject(new Error("Can't connect to server"));
     xhr.send(form);
   });
 }

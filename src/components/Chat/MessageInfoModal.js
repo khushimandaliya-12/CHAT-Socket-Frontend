@@ -25,14 +25,14 @@ function MessageInfoModal({ message, onClose }) {
       <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <b>Message info</b>
-          <button type="button" onClick={onClose} title="Bandh karo">
+          <button type="button" onClick={onClose} title="Close">
             ✕
           </button>
         </div>
         <div className="forward-preview">{shortText(message)}</div>
 
         {error && <p className="form-error">{error}</p>}
-        {!info && !error && <p className="hint">Lavi rahya chhiye...</p>}
+        {!info && !error && <p className="hint">Loading...</p>}
 
         {info?.type === 'user' && (
           <div className="info-list">
@@ -56,8 +56,8 @@ function MessageInfoModal({ message, onClose }) {
 
         {info?.type === 'group' && (
           <div className="info-list">
-            <h4 className="panel-title">✓✓ Vanchyo ({info.read.length})</h4>
-            {info.read.length === 0 && <p className="hint">Haju koi e nathi vanchyo</p>}
+            <h4 className="panel-title">✓✓ Read by ({info.read.length})</h4>
+            {info.read.length === 0 && <p className="hint">No one has read it yet</p>}
             {info.read.map((m) => (
               <div key={m.id} className="member-row">
                 <Avatar name={m.name} url={m.avatar_url} size="sm" />
@@ -67,7 +67,7 @@ function MessageInfoModal({ message, onClose }) {
             ))}
             {info.unread.length > 0 && (
               <>
-                <h4 className="panel-title muted">Haju nathi vanchyo ({info.unread.length})</h4>
+                <h4 className="panel-title muted">Not read yet ({info.unread.length})</h4>
                 {info.unread.map((m) => (
                   <div key={m.id} className="member-row">
                     <Avatar name={m.name} url={m.avatar_url} size="sm" />
@@ -76,7 +76,7 @@ function MessageInfoModal({ message, onClose }) {
                 ))}
               </>
             )}
-            <small className="hint">Mokalyo: {when(info.sent_at)}</small>
+            <small className="hint">Sent: {when(info.sent_at)}</small>
           </div>
         )}
       </div>

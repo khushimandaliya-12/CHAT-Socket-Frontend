@@ -91,7 +91,7 @@ function EmojiPicker({ onPick, onClose }) {
         className="emoji-search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Emoji shodho (smile, love, chai...)"
+        placeholder="Search emoji (smile, love, tea...)"
         autoFocus
       />
 
@@ -100,7 +100,7 @@ function EmojiPicker({ onPick, onClose }) {
           results.length ? (
             grid(results)
           ) : (
-            <p className="emoji-empty">Koi emoji malyu nahi</p>
+            <p className="emoji-empty">No emoji found</p>
           )
         ) : (
           sections.map((s) => (

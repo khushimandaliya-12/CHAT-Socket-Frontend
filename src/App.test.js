@@ -5,6 +5,6 @@ import App from './App';
 test('login screen dekhay che', () => {
   sessionStorage.clear();
   render(<App />);
-  expect(screen.getByPlaceholderText(/tamaru naam/i)).toBeInTheDocument();
+  expect(screen.getByPlaceholderText(/your name/i)).toBeInTheDocument();
   expect(screen.getByPlaceholderText(/^password$/i)).toBeInTheDocument();
 });

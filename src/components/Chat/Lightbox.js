@@ -29,7 +29,7 @@ function Lightbox({ images, index, onChange, onClose }) {
           {current.file_name} ({index + 1}/{images.length})
         </span>
         <a href={url} download={current.file_name} title="Download">⬇</a>
-        <button type="button" onClick={onClose} title="Bandh karo (Esc)">✕</button>
+        <button type="button" onClick={onClose} title="Close (Esc)">✕</button>
       </div>
       {hasPrev && (
         <button

@@ -29,7 +29,7 @@ export default function useVoiceRecorder() {
   const start = async () => {
     setError('');
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setError('Aa browser/URL ma mic nahi chale. localhost ke https par kholo.');
+      setError("Mic doesn't work on this browser/URL. Open the app on localhost or https.");
       return;
     }
     try {
@@ -45,12 +45,12 @@ export default function useVoiceRecorder() {
     } catch (err) {
       // Browser error nu naam joi ne sachu karan batavo
       const messages = {
-        NotFoundError: 'Koi mic malyu nahi. Mic / headphone lagavo ane fari try karo.',
+        NotFoundError: 'No microphone found. Connect a mic or headset and try again.',
         NotAllowedError:
-          'Mic ni permission bandh che. Address bar ma 🔒 par click kari Microphone "Allow" karo (ane Windows Settings > Privacy > Microphone pan chalu rakho).',
-        NotReadableError: 'Mic biji app (Zoom / Teams / Meet) vapre che. E app bandh kari ne fari try karo.',
+          'Microphone access is blocked. Click 🔒 in the address bar and set Microphone to "Allow" (also enable it in Windows Settings > Privacy > Microphone).',
+        NotReadableError: 'Mic is being used by another app (Zoom / Teams / Meet). Close it and try again.',
       };
-      setError(messages[err?.name] || `Mic chalu na thayu (${err?.name || 'unknown error'})`);
+      setError(messages[err?.name] || `Couldn't start mic (${err?.name || 'unknown error'})`);
     }
   };
 

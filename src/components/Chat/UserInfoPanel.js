@@ -5,7 +5,7 @@ function UserInfoPanel({ user, online, lastSeen, onClose, onToggleMute, onToggle
   const block = () => {
     if (
       user.blocked ||
-      window.confirm(`${user.name} ne block karvo che? Tame ekbija ne private message nahi mokli shako.`)
+      window.confirm(`Block ${user.name}? You won't be able to message each other.`)
     ) {
       onToggleBlock();
     }
@@ -14,7 +14,7 @@ function UserInfoPanel({ user, online, lastSeen, onClose, onToggleMute, onToggle
   return (
     <aside className="media-panel">
       <div className="media-head">
-        <button type="button" onClick={onClose} title="Bandh karo">
+        <button type="button" onClick={onClose} title="Close">
           ✕
         </button>
         <b>Contact info</b>
@@ -28,11 +28,11 @@ function UserInfoPanel({ user, online, lastSeen, onClose, onToggleMute, onToggle
 
       <div className="media-body">
         <h4 className="panel-title">About</h4>
-        <p className="about-text">{user.about || 'Kai lakhyu nathi'}</p>
+        <p className="about-text">{user.about || 'Nothing written yet'}</p>
 
         <div className="settings-list">
           <label className="setting-row">
-            <span>🔕 Notification mute</span>
+            <span>🔕 Mute notifications</span>
             <input type="checkbox" checked={Boolean(user.muted)} onChange={onToggleMute} />
           </label>
           <label className="setting-row">

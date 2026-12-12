@@ -44,8 +44,8 @@ function ProfileModal({ profile, onClose, onSaved }) {
     <div className="modal-backdrop" onMouseDown={onClose}>
       <form className="modal" onMouseDown={(e) => e.stopPropagation()} onSubmit={saveAbout}>
         <div className="modal-head">
-          <b>Mari profile</b>
-          <button type="button" onClick={onClose} title="Bandh karo">
+          <b>Profile</b>
+          <button type="button" onClick={onClose} title="Close">
             ✕
           </button>
         </div>
@@ -55,7 +55,7 @@ function ProfileModal({ profile, onClose, onSaved }) {
           <div className="profile-photo-actions">
             <input type="file" ref={fileRef} accept="image/*" onChange={pickPhoto} hidden />
             <button type="button" className="btn-primary" onClick={() => fileRef.current.click()} disabled={busy}>
-              {profile?.avatar_url ? 'Photo badlo' : 'Photo mukko'}
+              {profile?.avatar_url ? 'Change photo' : 'Add photo'}
             </button>
             {profile?.avatar_url && (
               <button
@@ -64,14 +64,14 @@ function ProfileModal({ profile, onClose, onSaved }) {
                 disabled={busy}
                 onClick={() => run(() => apiFetch('/users/me/avatar', { method: 'DELETE' }))}
               >
-                Photo kadho
+                Remove photo
               </button>
             )}
           </div>
         </div>
 
         <label className="field">
-          <span>Naam</span>
+          <span>Name</span>
           <input value={profile?.name || ''} disabled />
         </label>
         <label className="field">
@@ -80,7 +80,7 @@ function ProfileModal({ profile, onClose, onSaved }) {
             value={about}
             onChange={(e) => setAbout(e.target.value)}
             maxLength={200}
-            placeholder="Jem ke: Busy 📚"
+            placeholder="e.g. Busy 📚"
           />
         </label>
 
@@ -90,7 +90,7 @@ function ProfileModal({ profile, onClose, onSaved }) {
             Cancel
           </button>
           <button type="submit" className="btn-primary" disabled={busy}>
-            {busy ? 'Save thay chhe...' : 'Save'}
+            {busy ? 'Saving...' : 'Save'}
           </button>
         </div>
       </form>

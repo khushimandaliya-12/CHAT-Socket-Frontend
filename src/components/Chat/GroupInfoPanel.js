@@ -42,7 +42,7 @@ function GroupInfoPanel({
 
   const removeMember = (m) => {
     setMemberMenu(null);
-    if (window.confirm(`${m.name} ne group mathi kadhvo che?`)) {
+    if (window.confirm(`Remove ${m.name} from the group?`)) {
       call(() => apiFetch(`/groups/${group.id}/members/${m.id}`, { method: 'DELETE' }));
     }
   };
@@ -53,7 +53,7 @@ function GroupInfoPanel({
   };
 
   const leave = () => {
-    if (window.confirm(`"${group.name}" group chhodvo che?`)) onLeave();
+    if (window.confirm(`Exit "${group.name}" group?`)) onLeave();
   };
 
   const notMembers = allUsers.filter((u) => !members.some((m) => m.id === u.id));
@@ -61,7 +61,7 @@ function GroupInfoPanel({
   return (
     <aside className="media-panel">
       <div className="media-head">
-        <button type="button" onClick={onClose} title="Bandh karo">
+        <button type="button" onClick={onClose} title="Close">
           ✕
         </button>
         <b>Group info</b>
@@ -81,7 +81,7 @@ function GroupInfoPanel({
               <input type="file" ref={fileRef} accept="image/*" onChange={pickPhoto} hidden />
               <div className="row-actions">
                 <button type="button" className="link-btn" onClick={() => fileRef.current.click()}>
-                  {group.avatar_url ? 'Photo badlo' : 'Photo mukko'}
+                  {group.avatar_url ? 'Change photo' : 'Add photo'}
                 </button>
                 {group.avatar_url && (
                   <button
@@ -89,7 +89,7 @@ function GroupInfoPanel({
                     className="link-btn muted"
                     onClick={() => call(() => apiFetch(`/groups/${group.id}/avatar`, { method: 'DELETE' }))}
                   >
-                    Kadho
+                    Remove
                   </button>
                 )}
               </div>
@@ -114,7 +114,7 @@ function GroupInfoPanel({
                     setName(group.name);
                     setEditingName(true);
                   }}
-                  title="Naam badlo"
+                  title="Edit name"
                 >
                   ✏️
                 </button>
@@ -126,7 +126,7 @@ function GroupInfoPanel({
 
         <div className="settings-list padded">
           <label className="setting-row">
-            <span>🔕 Notification mute</span>
+            <span>🔕 Mute notifications</span>
             <input type="checkbox" checked={Boolean(group.muted)} onChange={onToggleMute} />
           </label>
           <label className="setting-row">
@@ -139,13 +139,13 @@ function GroupInfoPanel({
           <h4 className="panel-title">Members</h4>
           {isAdmin && (
             <button type="button" className="add-member-btn" onClick={() => setAdding(true)}>
-              ＋ Member umero
+              ＋ Add member
             </button>
           )}
           {members.map((m) => (
             <div key={m.id} className="member-row">
               <Avatar name={m.name} url={m.avatar_url} size="sm" online={online.has(m.id)} />
-              <span className="member-name">{m.id === me.id ? 'Tame (You)' : m.name}</span>
+              <span className="member-name">{m.id === me.id ? 'You' : m.name}</span>
               {m.role === 'admin' && <span className="role-badge">Admin</span>}
               {isAdmin && m.id !== me.id && (
                 <span className="member-menu-wrap">
@@ -160,15 +160,15 @@ function GroupInfoPanel({
                     <span className="msg-menu member-menu">
                       {m.role === 'admin' ? (
                         <button type="button" onClick={() => setRole(m, 'member')}>
-                          Admin mathi hatavo
+                          Dismiss as admin
                         </button>
                       ) : (
                         <button type="button" onClick={() => setRole(m, 'admin')}>
-                          Admin banavo
+                          Make group admin
                         </button>
                       )}
                       <button type="button" className="danger" onClick={() => removeMember(m)}>
-                        Group mathi kadho
+                        Remove from group
                       </button>
                     </span>
                   )}
@@ -180,13 +180,13 @@ function GroupInfoPanel({
       </div>
 
       <button type="button" className="leave-btn" onClick={leave}>
-        Group chhodo
+        Exit group
       </button>
 
       {adding && (
         <MemberPickerModal
-          title="Member umero"
-          actionLabel="Umero"
+          title="Add members"
+          actionLabel="Add"
           users={notMembers}
           onClose={() => setAdding(false)}
           onPick={async (ids) => {

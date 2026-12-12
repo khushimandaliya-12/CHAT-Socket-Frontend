@@ -19,23 +19,23 @@ function StarredPanel({ me, onOpen, onClose }) {
   return (
     <div className="side-overlay">
       <div className="media-head">
-        <button type="button" onClick={onClose} title="Pachha">
+        <button type="button" onClick={onClose} title="Back">
           ←
         </button>
         <b>Starred messages</b>
       </div>
       <div className="media-body">
         {error && <p className="form-error">{error}</p>}
-        {!list && !error && <p className="hint">Lavi rahya chhiye...</p>}
+        {!list && !error && <p className="hint">Loading...</p>}
         {list?.length === 0 && (
           <p className="hint empty-star">
-            <StarIcon /> Koi message par "⋯ → Star" karo, e ahiya dekhase
+            <StarIcon /> Tap "⋯ → Star" on any message to see it here
           </p>
         )}
         {list?.map((m) => (
           <button key={m.id} type="button" className="starred-row" onClick={() => onOpen(m)}>
             <span className="starred-top">
-              <b>{m.sender_id === me.id ? 'Tame' : m.sender_name}</b>
+              <b>{m.sender_id === me.id ? 'You' : m.sender_name}</b>
               <span>
                 {m.chat.type === 'group' ? `@ ${m.chat.name}` : m.sender_id === me.id ? `→ ${m.chat.name}` : ''}
               </span>

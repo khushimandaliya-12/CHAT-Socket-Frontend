@@ -112,7 +112,7 @@ function Composer({
           <span className="rec-dot" />
           <span className="rec-time">Recording... {formatDuration(voice.seconds)}</span>
           <span className="composer-divider" />
-          <button type="button" className="composer-send active" onClick={onSendVoice} title="Mokalo">
+          <button type="button" className="composer-send active" onClick={onSendVoice} title="Send">
             <SendIcon />
           </button>
         </div>
@@ -154,7 +154,7 @@ function Composer({
           onPaste={onPaste}
           onKeyDown={onKeyDown}
           disabled={disabled}
-          placeholder={editing ? 'Message sudharo...' : hasFiles ? 'Caption lakho (optional)...' : 'Message lakho...'}
+          placeholder={editing ? 'Edit message...' : hasFiles ? 'Add a caption (optional)...' : 'Type a message'}
         />
         <button
           type="button"
@@ -172,7 +172,7 @@ function Composer({
               className="composer-icon"
               onClick={() => fileRef.current.click()}
               disabled={uploading}
-              title={`File mokalo (ek vaar ma ${MAX_FILES} sudhi)`}
+              title={`Attach files (up to ${MAX_FILES} at a time)`}
             >
               <AttachIcon />
             </button>
@@ -181,7 +181,7 @@ function Composer({
               className="composer-icon"
               onClick={() => mediaRef.current.click()}
               disabled={uploading}
-              title="Photo / video mokalo"
+              title="Photos & videos"
             >
               <ImageIcon />
             </button>
@@ -201,7 +201,7 @@ function Composer({
           type="submit"
           className={'composer-send' + (canSend ? ' active' : '')}
           disabled={!canSend}
-          title="Mokalo (Enter)"
+          title="Send (Enter)"
         >
           {uploading ? <span className="spinner" /> : <SendIcon />}
         </button>

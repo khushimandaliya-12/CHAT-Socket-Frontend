@@ -25,8 +25,8 @@ function Login({ onLogin }) {
 
     // Register vakhte password be vaar lakhavo, jethi typing ni bhool na thay
     if (isRegister) {
-      if (password.length < 8) return setError('Password ochhama ochhu 8 akshar nu rakho');
-      if (password !== confirm) return setError('Banne password sarkha nathi');
+      if (password.length < 8) return setError('Password must be at least 8 characters');
+      if (password !== confirm) return setError("Passwords don't match");
     }
 
     setLoading(true);
@@ -35,7 +35,7 @@ function Login({ onLogin }) {
       onLogin(data); // { user: { id, name }, token }
     } catch (err) {
       // err.status nathi = server sudhi request j na pahochi
-      setError(err.status ? err.message : 'Server sathe connect nathi thatu. Backend chalu che?');
+      setError(err.status ? err.message : "Can't connect to server. Is the backend running?");
     } finally {
       setLoading(false);
     }
@@ -45,12 +45,12 @@ function Login({ onLogin }) {
     <div className="login">
       <form onSubmit={submit}>
         <h2>💬 Chat App</h2>
-        <h3>{isRegister ? 'Navu account banavo' : 'Login karo'}</h3>
+        <h3>{isRegister ? 'Create account' : 'Log in'}</h3>
 
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Tamaru naam"
+          placeholder="Your name"
           autoComplete="username"
           autoFocus
           required
@@ -68,21 +68,21 @@ function Login({ onLogin }) {
             type="password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            placeholder="Password fari lakho"
+            placeholder="Confirm password"
             autoComplete="new-password"
             required
           />
         )}
 
         <button type="submit" disabled={loading}>
-          {loading ? 'Thobho...' : isRegister ? 'Register' : 'Login'}
+          {loading ? 'Please wait...' : isRegister ? 'Register' : 'Log in'}
         </button>
         {error && <p className="error">{error}</p>}
 
         <p className="switch">
-          {isRegister ? 'Account pehlethi che?' : 'Account nathi?'}{' '}
+          {isRegister ? 'Already have an account?' : "Don't have an account?"}{' '}
           <button type="button" className="link-btn" onClick={switchMode}>
-            {isRegister ? 'Login karo' : 'Register karo'}
+            {isRegister ? 'Log in' : 'Register'}
           </button>
         </p>
       </form>

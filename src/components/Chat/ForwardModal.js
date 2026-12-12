@@ -39,21 +39,21 @@ function ForwardModal({ message, chats, onClose, onSend }) {
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <b>Forward karo</b>
-          <button type="button" onClick={onClose} title="Bandh karo">✕</button>
+          <b>Forward message</b>
+          <button type="button" onClick={onClose} title="Close">✕</button>
         </div>
 
         <div className="forward-preview">{shortText(message)}</div>
 
         <label className="field">
           <span>
-            Kone mokalvu? ({picked.length}/{MAX_TARGETS})
+            Send to ({picked.length}/{MAX_TARGETS})
           </span>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Naam shodho..." autoFocus />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name..." autoFocus />
         </label>
 
         <div className="pick-list">
-          {shown.length === 0 && <p className="hint">Koi chat mali nahi</p>}
+          {shown.length === 0 && <p className="hint">No chats found</p>}
           {shown.map((c) => (
             <label key={c.key} className={'pick-row' + (picked.includes(c.key) ? ' on' : '')}>
               <input type="checkbox" checked={picked.includes(c.key)} onChange={() => toggle(c.key)} />
@@ -69,7 +69,7 @@ function ForwardModal({ message, chats, onClose, onSend }) {
         <div className="modal-actions">
           <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
           <button type="button" className="btn-primary" disabled={!picked.length || sending} onClick={send}>
-            {sending ? 'Mokli rahya chhiye...' : `Mokalo${picked.length ? ` (${picked.length})` : ''}`}
+            {sending ? 'Sending...' : `Send${picked.length ? ` (${picked.length})` : ''}`}
           </button>
         </div>
       </div>

@@ -29,8 +29,8 @@ function CreateGroupModal({ users, onClose, onCreated }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!name.trim()) return setError('Group nu naam lakho');
-    if (!picked.size) return setError('Ochha ma ochho ek member pasand karo');
+    if (!name.trim()) return setError('Enter a group name');
+    if (!picked.size) return setError('Select at least one member');
     setSaving(true);
     setError('');
     try {
@@ -46,22 +46,22 @@ function CreateGroupModal({ users, onClose, onCreated }) {
     <div className="modal-backdrop" onMouseDown={onClose}>
       <form className="modal" onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="modal-head">
-          <b>Navo group</b>
-          <button type="button" onClick={onClose} title="Bandh karo">✕</button>
+          <b>New group</b>
+          <button type="button" onClick={onClose} title="Close">✕</button>
         </div>
 
         <label className="field">
-          <span>Group nu naam</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="Jem ke: College Friends" autoFocus />
+          <span>Group name</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="e.g. College Friends" autoFocus />
         </label>
 
         <label className="field">
-          <span>Members ({picked.size} pasand)</span>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Naam shodho..." />
+          <span>Members ({picked.size} selected)</span>
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name..." />
         </label>
 
         <div className="pick-list">
-          {shown.length === 0 && <p className="hint">Koi user malyo nahi</p>}
+          {shown.length === 0 && <p className="hint">No users found</p>}
           {shown.map((u) => (
             <label key={u.id} className={'pick-row' + (picked.has(u.id) ? ' on' : '')}>
               <input type="checkbox" checked={picked.has(u.id)} onChange={() => toggle(u.id)} />
@@ -76,7 +76,7 @@ function CreateGroupModal({ users, onClose, onCreated }) {
         <div className="modal-actions">
           <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn-primary" disabled={saving}>
-            {saving ? 'Banavi rahya chhiye...' : 'Group banavo'}
+            {saving ? 'Creating...' : 'Create group'}
           </button>
         </div>
       </form>

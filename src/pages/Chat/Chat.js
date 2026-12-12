@@ -331,11 +331,11 @@ function Chat({ me, onLogout }) {
       if (chat?.muted && !mentionsMe) return;
       if ((!chatIsOpen || document.hidden) && window.Notification?.permission === 'granted') {
         const title = inGroup
-          ? `${msg.sender_name} ${mentionsMe ? 'e tamne mention karya' : ''} @ ${chat?.name || 'Group'}`.replace(
+          ? `${msg.sender_name} ${mentionsMe ? 'mentioned you' : ''} @ ${chat?.name || 'Group'}`.replace(
               '  ',
               ' ',
             )
-          : chat?.name || 'Navo message';
+          : chat?.name || 'New message';
         const n = new Notification(title, {
           body: msg.text || (msg.file_name ? `📎 ${msg.file_name}` : ''),
           tag: `chat_${key}`, // ek j chat na ghana message hoy to ek j popup update thay
@@ -569,13 +569,13 @@ function Chat({ me, onLogout }) {
     const errors = [];
     const ok = files.filter((f) => {
       if (f.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
-        errors.push(`${f.name}: ${MAX_FILE_SIZE_MB} MB thi moti`);
+        errors.push(`${f.name}: larger than ${MAX_FILE_SIZE_MB} MB`);
         return false;
       }
       return true;
     });
     const room = MAX_FILES - pendingRef.current.length;
-    if (ok.length > room) errors.push(`Ek vaar ma ${MAX_FILES} file j mokli shakay`);
+    if (ok.length > room) errors.push(`You can send up to ${MAX_FILES} files at once`);
     setPending((old) => [...old, ...ok.slice(0, Math.max(room, 0)).map(makeItem)]);
     setFileError(errors.join(' · '));
   };
@@ -967,8 +967,8 @@ function Chat({ me, onLogout }) {
 
   // Sidebar ma chhella message nu nanu lakhan
   const previewText = (m) => {
-    if (!m) return 'Chat sharu karo';
-    if (m.deleted_at) return '🚫 Message delete thayo';
+    if (!m) return 'Start a chat';
+    if (m.deleted_at) return '🚫 This message was deleted';
     if (!m.file_name) return m.text;
     const kind = fileKind(m.file_type);
     const label =
@@ -1019,7 +1019,7 @@ function Chat({ me, onLogout }) {
 
   // Group member nu naam id thi
   const memberName = (id) =>
-    members.find((m) => m.id === id)?.name || usersRef.current.find((u) => u.id === id)?.name || 'Koi';
+    members.find((m) => m.id === id)?.name || usersRef.current.find((u) => u.id === id)?.name || 'Someone';
 
   // Group ma mara message ni tick: bija BADHA members e joyu hoy to blue ✓✓, nahi to ✓
   const groupTickStatus = (m) => {
@@ -1057,10 +1057,10 @@ function Chat({ me, onLogout }) {
     return true;
   });
   const emptyText = {
-    all: 'Biju koi user nathi. Bija tab ma navu account register karo.',
-    unread: 'Badha message vanchai gaya 🎉',
-    read: 'Haju koi vanchayeli chat nathi',
-    groups: 'Haju koi group nathi. Upar "+ Group" thi banavo.',
+    all: 'No other users yet. Register a new account in another tab.',
+    unread: 'All caught up 🎉',
+    read: 'No read chats yet',
+    groups: 'No groups yet. Create one with "+ Group" above.',
   }[filter];
   const pinnedMessages = messages
     .filter((m) => m.pinned_at && !m.deleted_at)
@@ -1099,16 +1099,16 @@ function Chat({ me, onLogout }) {
       {/* Dabi baju: chats */}
       <aside className="sidebar">
         <div className="sidebar-head">
-          <button type="button" className="me-btn" onClick={() => setShowProfile(true)} title="Mari profile">
+          <button type="button" className="me-btn" onClick={() => setShowProfile(true)} title="My profile">
             <Avatar name={me.name} url={profile?.avatar_url} size="sm" />
             <b>{me.name}</b>
           </button>
           <div className="sidebar-actions">
-            <button className="new-group-btn" onClick={() => setShowCreateGroup(true)} title="Navo group banavo">
+            <button className="new-group-btn" onClick={() => setShowCreateGroup(true)} title="New group">
               + Group
             </button>
             <span className="menu-wrap">
-              <button className="icon-only" onClick={() => setMenuOpen((v) => !v)} title="Vadhu">
+              <button className="icon-only" onClick={() => setMenuOpen((v) => !v)} title="More">
                 ⋮
               </button>
               {menuOpen && (
@@ -1162,7 +1162,7 @@ function Chat({ me, onLogout }) {
 
         {!connected && (
           <div className="conn-bar" role="status">
-            <span className="conn-dot" /> Server sathe connection nathi. Fari jodai rahyu chhe...
+            <span className="conn-dot" /> Not connected to server. Reconnecting...
           </div>
         )}
 
@@ -1177,7 +1177,7 @@ function Chat({ me, onLogout }) {
 
         {notifPermission === 'default' && (
           <button className="notif-btn" onClick={askPermission}>
-            🔔 Notification chalu karo
+            🔔 Turn on notifications
           </button>
         )}
 
@@ -1194,7 +1194,7 @@ function Chat({ me, onLogout }) {
               </button>
             )
           )}
-          {shownChats.length === 0 && <p className="hint">{showArchived ? 'Koi archived chat nathi' : emptyText}</p>}
+          {shownChats.length === 0 && <p className="hint">{showArchived ? 'No archived chats' : emptyText}</p>}
           {shownChats.map((c) => (
             <div
               key={c.key}
@@ -1236,7 +1236,7 @@ function Chat({ me, onLogout }) {
       {/* Jamni baju: chat */}
       <main className="chat" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
         {!selected ? (
-          <div className="empty">Chat karva mate dabi baju thi user ke group select karo</div>
+          <div className="empty">Select a user or group on the left to start chatting</div>
         ) : (
           <>
             <div className="chat-head">
@@ -1278,7 +1278,7 @@ function Chat({ me, onLogout }) {
                   type="button"
                   className={'media-btn icon' + (searchOpen ? ' on' : '')}
                   onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-                  title="Aa chat ma shodho"
+                  title="Search in this chat"
                 >
                   <SearchIcon />
                 </button>
@@ -1300,7 +1300,7 @@ function Chat({ me, onLogout }) {
                     setShowInfo(false);
                     setShowMedia((v) => !v);
                   }}
-                  title="Photo, file ane media"
+                  title="Photos, files and media"
                 >
                   📁
                 </button>
@@ -1379,7 +1379,7 @@ function Chat({ me, onLogout }) {
             {(fileError || voice.error) && <div className="file-error-bar">{fileError || voice.error}</div>}
             {undoDelete && (
               <div className="undo-bar" role="status">
-                <span>🗑️ Message delete thayo{undoDelete.forEveryone ? ' (badha mate)' : ''}</span>
+                <span>🗑️ Message deleted{undoDelete.forEveryone ? ' (for everyone)' : ''}</span>
                 <button type="button" onClick={undoDeleteMessage}>
                   Undo ({undoDelete.secondsLeft})
                 </button>
@@ -1388,7 +1388,7 @@ function Chat({ me, onLogout }) {
 
             {!isGroup && active.blocked ? (
               <div className="blocked-bar">
-                Tame {active.name} ne block karyo chhe.{' '}
+                You blocked {active.name}.{' '}
                 <button type="button" onClick={() => toggleBlock(active)}>
                   Unblock
                 </button>
@@ -1413,8 +1413,8 @@ function Chat({ me, onLogout }) {
                       <div>
                         <b>
                           {editing
-                            ? '✏️ Message sudharo'
-                            : `↩ ${replyTo.sender_id === me.id ? 'Tamara' : replyTo.sender_name || memberName(replyTo.sender_id)} message no jawab`}
+                            ? '✏️ Edit message'
+                            : `↩ Replying to ${replyTo.sender_id === me.id ? 'yourself' : replyTo.sender_name || memberName(replyTo.sender_id)}`}
                         </b>
                         <span>{shortText(editing || replyTo)}</span>
                       </div>
@@ -1427,7 +1427,7 @@ function Chat({ me, onLogout }) {
               />
             )}
 
-            {dragging && <div className="drop-overlay">📎 File ahiya chhodo</div>}
+            {dragging && <div className="drop-overlay">📎 Drop files here</div>}
           </>
         )}
       </main>

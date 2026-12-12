@@ -16,7 +16,7 @@ function PinnedBar({ pinned, onJump, onUnpin }) {
 
   return (
     <div className="pinned-bar">
-      <button type="button" className="pinned-main" onClick={open} title="Message par jao">
+      <button type="button" className="pinned-main" onClick={open} title="Go to message">
         <span className="pinned-icon">
           <PinIcon />
         </span>

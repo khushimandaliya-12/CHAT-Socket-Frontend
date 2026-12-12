@@ -23,18 +23,18 @@ function ChatSearchBar({ query, onQuery, count, index, onPrev, onNext, onClose }
         value={query}
         onChange={(e) => onQuery(e.target.value)}
         onKeyDown={onKey}
-        placeholder="Aa chat ma shodho..."
+        placeholder="Search this chat..."
       />
       <small className="chat-search-count">
-        {query.trim() ? (count ? `${index + 1} / ${count}` : 'Kai malyu nahi') : ''}
+        {query.trim() ? (count ? `${index + 1} / ${count}` : 'No results') : ''}
       </small>
-      <button type="button" onClick={onPrev} disabled={!count} title="Pachhal (Shift+Enter)">
+      <button type="button" onClick={onPrev} disabled={!count} title="Previous (Shift+Enter)">
         ↑
       </button>
-      <button type="button" onClick={onNext} disabled={!count} title="Aagal (Enter)">
+      <button type="button" onClick={onNext} disabled={!count} title="Next (Enter)">
         ↓
       </button>
-      <button type="button" onClick={onClose} title="Bandh (Esc)">
+      <button type="button" onClick={onClose} title="Close (Esc)">
         ✕
       </button>
     </div>

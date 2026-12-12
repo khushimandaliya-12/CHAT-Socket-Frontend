@@ -13,15 +13,15 @@ function DeleteModal({ message, mine, onClose, onDelete }) {
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal small" onMouseDown={(e) => e.stopPropagation()}>
-        <b className="modal-title">Message delete karvo che?</b>
+        <b className="modal-title">Delete message?</b>
         <div className="delete-options">
           {canDeleteForEveryone && (
             <button type="button" className="btn-danger" onClick={() => onDelete(true)}>
-              Badha mate delete karo
+              Delete for everyone
             </button>
           )}
           <button type="button" className="btn-danger-ghost" onClick={() => onDelete(false)}>
-            Mara mate delete karo
+            Delete for me
           </button>
           <button type="button" className="btn-ghost" onClick={onClose}>
             Cancel

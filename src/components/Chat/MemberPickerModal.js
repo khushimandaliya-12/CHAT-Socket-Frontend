@@ -39,16 +39,16 @@ function MemberPickerModal({ title, users, actionLabel, onClose, onPick }) {
       <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <b>{title}</b>
-          <button type="button" onClick={onClose} title="Bandh karo">
+          <button type="button" onClick={onClose} title="Close">
             ✕
           </button>
         </div>
         <label className="field">
-          <span>{picked.size} pasand</span>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Naam shodho..." autoFocus />
+          <span>{picked.size} selected</span>
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name..." autoFocus />
         </label>
         <div className="pick-list">
-          {shown.length === 0 && <p className="hint">Koi user baki nathi</p>}
+          {shown.length === 0 && <p className="hint">No more users to add</p>}
           {shown.map((u) => (
             <label key={u.id} className={'pick-row' + (picked.has(u.id) ? ' on' : '')}>
               <input type="checkbox" checked={picked.has(u.id)} onChange={() => toggle(u.id)} />

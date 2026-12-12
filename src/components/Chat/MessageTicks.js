@@ -5,7 +5,7 @@
 function MessageTicks({ message }) {
   const { delivered_at, seen_at } = message;
   const status = seen_at ? 'seen' : delivered_at ? 'delivered' : 'sent';
-  const title = { sent: 'Mokalyo', delivered: 'Pahonchyo', seen: 'Joyo' }[status];
+  const title = { sent: 'Sent', delivered: 'Delivered', seen: 'Read' }[status];
 
   return (
     <span className={`ticks ${status}`} title={title} aria-label={title}>

@@ -25,7 +25,7 @@ function AttachmentTray({ items, uploading, onRemove }) {
             )}
           </div>
           {!uploading && (
-            <button type="button" className="attach-remove" onClick={() => onRemove(it.id)} title="Hatavo">
+            <button type="button" className="attach-remove" onClick={() => onRemove(it.id)} title="Remove">
               ✕
             </button>
           )}

@@ -21,7 +21,7 @@ export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'
 // Reply/quote ma file hoy to nanu lakhan
 export function shortText(m) {
   if (!m) return '';
-  if (m.deleted) return '🚫 Message delete thayo';
+  if (m.deleted) return '🚫 This message was deleted';
   if (m.text) return m.text;
   const kind = fileKind(m.file_type);
   if (kind === 'image') return '📷 Photo';
@@ -96,7 +96,7 @@ function MessageItem({
     if (!g) grouped.push((g = { emoji: r.emoji, count: 0, mine: false, names: [] }));
     g.count += 1;
     g.mine ||= r.user_id === me.id;
-    g.names.push(r.user_id === me.id ? 'Tame' : nameOf(r.user_id));
+    g.names.push(r.user_id === me.id ? 'You' : nameOf(r.user_id));
   }
   const myReaction = (m.reactions || []).find((r) => r.user_id === me.id)?.emoji;
 
@@ -115,14 +115,14 @@ function MessageItem({
 
         {deleted ? (
           <div className="msg-text deleted-text">
-            🚫 {mine ? 'Tame aa message delete karyo' : 'Aa message delete thayo'}
+            🚫 {mine ? 'You deleted this message' : 'This message was deleted'}
           </div>
         ) : (
           <>
             {m.forwarded && <div className="forwarded-label">↪ Forwarded</div>}
             {m.reply_to && (
               <button type="button" className="reply-quote" onClick={() => onJumpTo(m.reply_to.id)}>
-                <b>{m.reply_to.sender_id === me.id ? 'Tame' : m.reply_to.sender_name}</b>
+                <b>{m.reply_to.sender_id === me.id ? 'You' : m.reply_to.sender_name}</b>
                 <span>{shortText(m.reply_to)}</span>
               </button>
             )}
@@ -163,7 +163,7 @@ function MessageItem({
           {time}
           {mine && !deleted && !m.temp && ticks}
           {m.temp && m.status === 'pending' && (
-            <span className="sending-icon" title="Mokli rahya chhiye...">
+            <span className="sending-icon" title="Sending...">
               🕓
             </span>
           )}
@@ -171,12 +171,12 @@ function MessageItem({
 
         {m.temp && m.status === 'failed' && (
           <div className="send-failed">
-            <span>⚠ Mokalyo nahi{m.error ? ` (${m.error})` : ''}</span>
+            <span>⚠ Not sent{m.error ? ` (${m.error})` : ''}</span>
             <button type="button" onClick={() => onRetry(m)}>
               Retry
             </button>
             <button type="button" className="muted" onClick={() => onDiscard(m)}>
-              Kadho
+              Delete
             </button>
           </div>
         )}
@@ -216,8 +216,8 @@ function MessageItem({
           </button>
           <button
             type="button"
-            aria-label="Vadhu"
-            data-tip="Vadhu"
+            aria-label="More"
+            data-tip="More"
             className={menu === 'more' ? 'on' : ''}
             onClick={() => toggleMenu('more')}
           >
@@ -288,7 +288,7 @@ function MessageItem({
       {/* "Mara mate delete" delete thayela message par pan thay */}
       {deleted && (
         <div className="msg-actions">
-          <button type="button" aria-label="Mara mate hatavo" data-tip="Hatavo" onClick={run(onDelete)}>
+          <button type="button" aria-label="Delete for me" data-tip="Delete" onClick={run(onDelete)}>
             <TrashIcon />
           </button>
         </div>
