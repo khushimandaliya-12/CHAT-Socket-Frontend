@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import socket from '../../services/socket';
 import { apiFetch, apiUpload } from '../../services/api';
 import { DELETE_UNDO_SECONDS, MAX_FILE_SIZE_MB, MAX_FILES } from '../../config';
@@ -22,6 +22,7 @@ import StarredPanel from '../../components/Chat/StarredPanel';
 import ProfileModal from '../../components/Chat/ProfileModal';
 import UserInfoPanel from '../../components/Chat/UserInfoPanel';
 import { SearchIcon, BackIcon } from '../../components/Chat/Icons';
+import { mediaKindOf, mediaLabel } from '../../utils/media';
 
 // Dar chat ni ek olakh: user 5 -> "u5", group 7 -> "g7" (unread, typing vagere aa key thi)
 const chatKey = (type, id) => `${type === 'group' ? 'g' : 'u'}${id}`;
@@ -36,6 +37,17 @@ const FILTERS = [
 
 // "@naam" shodhva (pachhi akshar/ank na hoy, etle "@nir" "@nirav" ma na male)
 const mentionRe = (name) => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'iu');
+
+// Rang ni themes (CSS ma body.theme-... ). ⋮ menu ma nana gol thi badlay.
+const THEMES = [
+  { key: 'midnight', name: 'Midnight', brand: '#4f7cff', side: '#12151f' },
+  { key: 'ocean', name: 'Ocean', brand: '#0891b2', side: '#0b2a33' },
+  { key: 'sunset', name: 'Sunset', brand: '#ea5a3c', side: '#fff6ef' },
+  { key: 'royal', name: 'Royal', brand: '#1e3a8a', side: '#0b1a3a' },
+  { key: 'mono', name: 'Mono', brand: '#18181b', side: '#fafafa' },
+  { key: 'cherry', name: 'Cherry', brand: '#e11d48', side: '#1c1917' },
+];
+const DEFAULT_THEME = 'midnight';
 
 // Group ma bija na naam alag alag rang ma
 const NAME_COLORS = ['#e17076', '#7bc862', '#65aadd', '#a695e7', '#ee7aae', '#6ec9cb', '#faa774', '#3ba55c'];
@@ -67,6 +79,7 @@ function Chat({ me, onLogout }) {
   const [showArchived, setShowArchived] = useState(false); // archived chat ni list
   const [menuOpen, setMenuOpen] = useState(false); // sidebar upar "⋮" menu
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
+  const [colorTheme, setColorTheme] = useState(() => localStorage.getItem('colorTheme') || DEFAULT_THEME);
   // ---------- Chat ma search ----------
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -91,6 +104,7 @@ function Chat({ me, onLogout }) {
   const [fileError, setFileError] = useState('');
   const [dragging, setDragging] = useState(false); // file chat upar kheñchi ne laavya
   const [lightboxIndex, setLightboxIndex] = useState(null); // kai photo moti khuli che
+
   const [showMedia, setShowMedia] = useState(false); // jamni baju media panel
   const voice = useVoiceRecorder();
   const [notifPermission, setNotifPermission] = useState(
@@ -337,7 +351,7 @@ function Chat({ me, onLogout }) {
             )
           : chat?.name || 'New message';
         const n = new Notification(title, {
-          body: msg.text || (msg.file_name ? `📎 ${msg.file_name}` : ''),
+          body: msg.text || (mediaKindOf(msg) ? mediaLabel(mediaKindOf(msg)) : msg.file_name ? `📎 ${msg.file_name}` : ''),
           tag: `chat_${key}`, // ek j chat na ghana message hoy to ek j popup update thay
         });
         // popup par click -> aa tab par aavo ane e chat kholo
@@ -359,7 +373,7 @@ function Chat({ me, onLogout }) {
           if (m.reply_to?.id === id) {
             const r = { ...m.reply_to };
             if ('text' in changes) r.text = changes.text;
-            if (changes.deleted_at) Object.assign(r, { deleted: true, text: '', file_name: null, file_type: null });
+            if (changes.deleted_at) Object.assign(r, { deleted: true, text: '', file_name: null, file_type: null, media_kind: null });
             return { ...m, reply_to: r };
           }
           return m;
@@ -440,6 +454,12 @@ function Chat({ me, onLogout }) {
     document.body.classList.toggle('dark', dark);
     localStorage.setItem('theme', dark ? 'dark' : 'light');
   }, [dark]);
+
+  // ---------- Rang ni theme (⋮ menu mathi, browser ma yaad rahe) ----------
+  useEffect(() => {
+    THEMES.forEach((t) => document.body.classList.toggle(`theme-${t.key}`, t.key === colorTheme));
+    localStorage.setItem('colorTheme', colorTheme);
+  }, [colorTheme]);
 
   // Starred mathi chat kholi hoy to message aavya pachhi e message par jao
   useEffect(() => {
@@ -644,6 +664,7 @@ function Chat({ me, onLogout }) {
       file_name: payload.file?.file_name || null,
       file_type: payload.file?.file_type || null,
       file_size: payload.file?.file_size || null,
+      media: payload.media || null,
       reply_to: payload.reply_to_id ? messagesRef.current.find((m) => m.id === payload.reply_to_id) || null : null,
       reactions: [],
       created_at: new Date().toISOString(),
@@ -729,6 +750,13 @@ function Chat({ me, onLogout }) {
     }
     if (!captionSent) setText(caption); // ek pan file na gai to caption pachhu box ma
     setUploading(false);
+  };
+
+  // ---------- GIF / Sticker: pasand karta j mokalo (reply chalu hoy to e sathe) ----------
+  const sendMedia = (media) => {
+    if (!selected || editing) return;
+    emitMessage(selected, { text: '', media, reply_to_id: replyTo?.id || null });
+    setReplyTo(null);
   };
 
   // ---------- 7) Voice message ----------
@@ -977,6 +1005,7 @@ function Chat({ me, onLogout }) {
   const previewText = (m) => {
     if (!m) return 'Start a chat';
     if (m.deleted_at) return '🚫 This message was deleted';
+    if (!m.text && mediaKindOf(m)) return mediaLabel(mediaKindOf(m));
     if (!m.file_name) return m.text;
     const kind = fileKind(m.file_type);
     const label =
@@ -1002,6 +1031,17 @@ function Chat({ me, onLogout }) {
     if (days < 7) return d.toLocaleDateString([], { weekday: 'long' });
     return d.toLocaleDateString();
   };
+
+  // Messages vachche divas ni patti: "Today" / "Yesterday" / "Monday" / "12 Dec 2026"
+  const dayLabel = (t) => {
+    const d = new Date(t);
+    const days = Math.floor((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 86400000);
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return d.toLocaleDateString([], { weekday: 'long' });
+    return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+  const sameDay = (a, b) => a && b && new Date(a).toDateString() === new Date(b).toDateString();
 
   // "Tisha Kumar" -> "TK", "tisha" -> "T"
   const initials = (name = '') =>
@@ -1158,6 +1198,23 @@ function Chat({ me, onLogout }) {
                   >
                     {dark ? '☀️ Light mode' : '🌙 Dark mode'}
                   </button>
+                  <div className="msg-menu-sep" />
+                  <div className="theme-picker">
+                    <small>🎨 Theme</small>
+                    <div className="theme-swatches">
+                      {THEMES.map((t) => (
+                        <button
+                          key={t.key}
+                          type="button"
+                          className={'theme-swatch' + (colorTheme === t.key ? ' on' : '')}
+                          style={{ '--sw-side': t.side, '--sw-brand': t.brand }}
+                          onClick={() => setColorTheme(t.key)}
+                          title={t.name}
+                          aria-label={`${t.name} theme`}
+                        />
+                      ))}
+                    </div>
+                  </div>
                   <div className="msg-menu-sep" />
                   <button type="button" className="danger" onClick={onLogout}>
                     ⎋ Logout
@@ -1339,9 +1396,22 @@ function Chat({ me, onLogout }) {
             <div className="messages">
               {messages.map((m, i) => {
                 const mine = m.sender_id === me.id;
+                const prev = messages[i - 1];
+                const next = messages[i + 1];
+                const newDay = !sameDay(prev?.created_at, m.created_at);
+                // Ek j vyakti na lagatar message ek "group" bane (vachche nani jagya, khuna jodayela)
+                const groupFirst = newDay || prev?.sender_id !== m.sender_id;
+                const groupLast = !next || next.sender_id !== m.sender_id || !sameDay(next.created_at, m.created_at);
                 return (
+                  <Fragment key={m.id}>
+                  {newDay && (
+                    <div className="day-sep">
+                      <span>{dayLabel(m.created_at)}</span>
+                    </div>
+                  )}
                   <MessageItem
-                    key={m.id}
+                    groupFirst={groupFirst}
+                    groupLast={groupLast}
                     message={m}
                     mine={mine}
                     me={me}
@@ -1368,6 +1438,7 @@ function Chat({ me, onLogout }) {
                     search={searchTerm}
                     searchCurrent={searchCurrentId === m.id}
                   />
+                  </Fragment>
                 );
               })}
               <div ref={bottomRef} />
@@ -1418,6 +1489,7 @@ function Chat({ me, onLogout }) {
                 uploading={uploading}
                 voice={voice}
                 onSendVoice={sendVoice}
+                onSendMedia={sendMedia}
                 editing={Boolean(editing)}
                 onEscape={cancelBanner}
                 banner={

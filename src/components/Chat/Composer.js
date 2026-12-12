@@ -21,6 +21,7 @@ function Composer({
   onEscape, // Esc dabave tyare (reply/edit radd)
   mentionUsers, // group ma: [{ id, name }] -> "@" lakho etle list
   disabled, // block hoy tyare (lakhi na shakay)
+  onSendMedia, // GIF / sticker pasand karyu: ({ kind, url, w, h }) => void
 }) {
   const [showEmoji, setShowEmoji] = useState(false);
   // @mention: cursor pehla "@lakhan" hoy to e lakhan (null = list bandh)
@@ -139,7 +140,7 @@ function Composer({
           ))}
         </div>
       )}
-      {showEmoji && <EmojiPicker onPick={addEmoji} onClose={() => setShowEmoji(false)} />}
+      {showEmoji && <EmojiPicker onPick={addEmoji} onSendMedia={onSendMedia} onClose={() => setShowEmoji(false)} />}
 
       {/* chhupa file input: 📎 = koi pan file, 🖼️ = fakt photo/video */}
       <input type="file" ref={fileRef} onChange={pick} multiple hidden />

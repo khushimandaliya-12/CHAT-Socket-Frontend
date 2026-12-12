@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_EMOJIS, CATEGORIES } from './emojiData';
+import AnimatedEmoji from './AnimatedEmoji';
+import GifPanel from './GifPanel';
+import StickerPanel from './StickerPanel';
 
 const RECENT_KEY = 'recent_emojis'; // chhella vaparela emoji browser ma yaad rahe
 const RECENT_MAX = 20;
@@ -12,9 +15,12 @@ const loadRecent = () => {
   }
 };
 
-// Emoji box: upar search, vachche category pramane emoji, niche category tab.
+// Emoji box: upar 3 tab (Emoji / GIF / Stickers). Emoji ma: search, category pramane emoji,
+// mouse lavo e emoji halto-chalto moto dekhay, niche category tab.
 // Bahar click karo ke Esc dabavo to bandh.
-function EmojiPicker({ onPick, onClose }) {
+function EmojiPicker({ onPick, onSendMedia, onClose }) {
+  const [tab, setTab] = useState('emoji'); // emoji | gif | sticker
+  const [hovered, setHovered] = useState(null); // mouse niche no emoji (preview mate)
   const ref = useRef(null);
   const bodyRef = useRef(null);
   const sectionRefs = useRef({});
@@ -78,15 +84,46 @@ function EmojiPicker({ onPick, onClose }) {
   const grid = (list) => (
     <div className="emoji-grid">
       {list.map((e) => (
-        <button key={e} type="button" onClick={() => pick(e)} title={e}>
+        <button key={e} type="button" onClick={() => pick(e)} onMouseEnter={() => setHovered(e)} title={e}>
           {e}
         </button>
       ))}
     </div>
   );
 
+  // GIF / sticker pasand -> mokli ne box bandh
+  const sendMedia = (media) => {
+    onSendMedia?.(media);
+    onClose();
+  };
+  const hoveredName = hovered && (ALL_EMOJIS.find((x) => x.e === hovered)?.words.split(' ')[0] || '');
+
+  const tabs = (
+    <div className="picker-tabs">
+      {[
+        ['emoji', '😊 Emoji'],
+        ['gif', 'GIF'],
+        ['sticker', '✨ Stickers'],
+      ].map(([k, label]) => (
+        <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (tab !== 'emoji') {
+    return (
+      <div className="emoji-picker wide" ref={ref}>
+        {tabs}
+        {tab === 'gif' ? <GifPanel onSend={sendMedia} /> : <StickerPanel onSend={sendMedia} />}
+      </div>
+    );
+  }
+
   return (
     <div className="emoji-picker" ref={ref}>
+      {tabs}
       <input
         className="emoji-search"
         value={query}
@@ -109,6 +146,17 @@ function EmojiPicker({ onPick, onClose }) {
               {grid(s.list)}
             </section>
           ))
+        )}
+      </div>
+
+      <div className="emoji-preview">
+        {hovered ? (
+          <>
+            <AnimatedEmoji key={hovered} emoji={hovered} />
+            <span>{hoveredName}</span>
+          </>
+        ) : (
+          <small>Hover an emoji to see it move ✨</small>
         )}
       </div>
 

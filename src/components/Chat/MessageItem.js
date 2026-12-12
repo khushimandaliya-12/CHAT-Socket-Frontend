@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { MESSAGE_EDIT_MINUTES } from '../../config';
 import { fileKind } from '../../utils/file';
+import { isEmojiOnly, splitEmojis } from '../../utils/emoji';
+import AnimatedEmoji from './AnimatedEmoji';
+import MessageMedia from './MessageMedia';
+import { mediaKindOf, mediaLabel } from '../../utils/media';
 import MessageFile from './MessageFile';
 import RichText from './RichText';
 import {
@@ -23,6 +27,7 @@ export function shortText(m) {
   if (!m) return '';
   if (m.deleted) return '🚫 This message was deleted';
   if (m.text) return m.text;
+  if (mediaKindOf(m)) return mediaLabel(mediaKindOf(m)); // GIF / sticker
   const kind = fileKind(m.file_type);
   if (kind === 'image') return '📷 Photo';
   if (kind === 'video') return '🎥 Video';
@@ -57,11 +62,19 @@ function MessageItem({
   mentionNames, // group members na naam (@mention highlight)
   search, // chat search no shabd (pilo highlight)
   searchCurrent, // aa message search nu atyare nu result che?
+  groupFirst = true, // ek j vyakti na lagatar message ma pehlo?
+  groupLast = true, // ... chhello?
 }) {
   const [menu, setMenu] = useState(null); // null | 'react' | 'more'
   const [openUp, setOpenUp] = useState(true); // menu upar khule ke niche (jagya pramane)
   const ref = useRef(null);
   const deleted = Boolean(m.deleted_at);
+  // Fakt 1-6 emoji hoy (bijo text, file, reply nahi) to bubble vagar mota emoji batavo
+  const emojiOnly = !deleted && !m.file_url && !m.media && !m.reply_to && !m.forwarded && isEmojiOnly(m.text);
+  // Fakt GIF / sticker (lakhan vagar): bubble vagar, saaf dekhay
+  const mediaOnly = !deleted && !!m.media && !m.text;
+  const emojiList = emojiOnly ? splitEmojis(m.text) : [];
+  const groupCls = (groupFirst ? ' g-first' : '') + (groupLast ? ' g-last' : '');
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   // Potano, delete na thayelo message edit thay (MESSAGE_EDIT_MINUTES 0 hoy to game tyare)
   const canEdit =
@@ -104,9 +117,9 @@ function MessageItem({
     <div
       ref={ref}
       id={`msg-${m.id}`}
-      className={`msg-row ${mine ? 'mine' : 'theirs'}${highlighted || searchCurrent ? ' highlight' : ''}${grouped.length ? ' has-reactions' : ''}`}
+      className={`msg-row ${mine ? 'mine' : 'theirs'}${highlighted || searchCurrent ? ' highlight' : ''}${grouped.length ? ' has-reactions' : ''}${groupCls}`}
     >
-      <div className={'bubble ' + (mine ? 'mine' : 'theirs') + (deleted ? ' deleted' : '')}>
+      <div className={'bubble ' + (mine ? 'mine' : 'theirs') + (deleted ? ' deleted' : '') + (emojiOnly ? ' emoji-only' : '') + (mediaOnly ? ' media-only media-' + m.media.kind : '')}>
         {showName && (
           <div className="sender-name" style={{ color: nameColor }}>
             {m.sender_name || nameOf(m.sender_id)}
@@ -126,11 +139,21 @@ function MessageItem({
                 <span>{shortText(m.reply_to)}</span>
               </button>
             )}
+            {m.media && <MessageMedia media={m.media} />}
             <MessageFile message={m} onOpenImage={onOpenImage} />
-            {m.text && (
-              <div className="msg-text">
-                <RichText text={m.text} names={mentionNames} meName={me.name} search={search} />
+            {emojiOnly ? (
+              // Fakt emoji: halta-chalta mota emoji (😊 smile kare, ❤️ dhabke)
+              <div className={`msg-text emoji-anim n${Math.min(emojiList.length, 4)}`}>
+                {emojiList.map((e, i) => (
+                  <AnimatedEmoji key={i} emoji={e} />
+                ))}
               </div>
+            ) : (
+              m.text && (
+                <div className="msg-text">
+                  <RichText text={m.text} names={mentionNames} meName={me.name} search={search} />
+                </div>
+              )
             )}
             {/* Link preview: server pachhi thi mokle (title, description, photo) */}
             {m.link_preview && (
@@ -191,7 +214,7 @@ function MessageItem({
                 title={g.names.join(', ')}
                 onClick={() => onReact(m, g.emoji)}
               >
-                {g.emoji}
+                <AnimatedEmoji emoji={g.emoji} still className="chip-emoji" />
                 {g.count > 1 && <span>{g.count}</span>}
               </button>
             ))}
@@ -236,7 +259,7 @@ function MessageItem({
                     onReact(m, e);
                   }}
                 >
-                  {e}
+                  <AnimatedEmoji emoji={e} />
                 </button>
               ))}
             </div>
