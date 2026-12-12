@@ -21,7 +21,7 @@ import MessageInfoModal from '../../components/Chat/MessageInfoModal';
 import StarredPanel from '../../components/Chat/StarredPanel';
 import ProfileModal from '../../components/Chat/ProfileModal';
 import UserInfoPanel from '../../components/Chat/UserInfoPanel';
-import { SearchIcon } from '../../components/Chat/Icons';
+import { SearchIcon, BackIcon } from '../../components/Chat/Icons';
 
 // Dar chat ni ek olakh: user 5 -> "u5", group 7 -> "g7" (unread, typing vagere aa key thi)
 const chatKey = (type, id) => `${type === 'group' ? 'g' : 'u'}${id}`;
@@ -940,6 +940,14 @@ function Chat({ me, onLogout }) {
     setSearchQuery('');
   };
 
+  // Mobile na "←" button: chat bandh, list pachhi dekhay
+  const closeChat = () => {
+    closeSearch();
+    setShowInfo(false);
+    setShowMedia(false);
+    setSelected(null);
+  };
+
   // ---------- 9) Group: banavo / chhodo ----------
   const onGroupCreated = (group) => {
     setShowCreateGroup(false);
@@ -1095,7 +1103,8 @@ function Chat({ me, onLogout }) {
   };
 
   return (
-    <div className="chat-app">
+    // "has-chat": mobile ma chat khuli hoy tyare list chhupavi ne fakt chat batavo (CSS ma)
+    <div className={'chat-app' + (selected ? ' has-chat' : '')}>
       {/* Dabi baju: chats */}
       <aside className="sidebar">
         <div className="sidebar-head">
@@ -1240,6 +1249,10 @@ function Chat({ me, onLogout }) {
         ) : (
           <>
             <div className="chat-head">
+              {/* Fakt mobile ma dekhay (CSS): chat bandh kari ne list par pachha */}
+              <button type="button" className="back-btn" onClick={closeChat} title="Back" aria-label="Back to chats">
+                <BackIcon />
+              </button>
               <Avatar
                 name={active.name}
                 url={active.avatar_url}

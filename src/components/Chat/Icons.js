@@ -118,3 +118,11 @@ export const SearchIcon = () => (
     <line x1="21" y1="21" x2="16.5" y2="16.5" />
   </svg>
 );
+
+// Mobile ma chat mathi pachha chat list par javanu tir
+export const BackIcon = () => (
+  <svg {...base} width={22} height={22}>
+    <line x1="19" y1="12" x2="5" y2="12" />
+    <polyline points="12 19 5 12 12 5" />
+  </svg>
+);
