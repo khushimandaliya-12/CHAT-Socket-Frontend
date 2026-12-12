@@ -1073,3 +1073,132 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
   .msg-sticker { width: 124px; height: 124px; }
   .sticker-maker { width: calc(100% - 24px); }
 }
+
+/* ======================================================================
+   VOICE / VIDEO CALL
+   ====================================================================== */
+.call-screen {
+  position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 56px 20px 40px; color: #fff; overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, rgba(var(--brand-rgb), .55), transparent 60%), #0b0d14;
+  animation: fade .25s ease-out;
+}
+.call-screen.video.active, .call-screen.video.connecting { background: #000; }
+.call-remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+
+.call-info { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 6vh; text-align: center; }
+.call-info h2 { margin: 14px 0 0; font-size: 28px; font-weight: 900; text-shadow: 0 2px 12px rgba(0, 0, 0, .4); }
+.call-info p { margin: 0; color: rgba(255, 255, 255, .78); font-size: 15px; font-weight: 700; letter-spacing: .5px; font-variant-numeric: tabular-nums; }
+.call-info.over-video { position: absolute; top: 18px; left: 20px; align-items: flex-start; margin: 0; }
+.call-info.over-video h2 { margin: 0; font-size: 18px; }
+.call-info.over-video p { font-size: 13px; }
+
+/* Avatar ni aaspas "tarang" (ring vage che) */
+.call-avatar { position: relative; display: flex; align-items: center; justify-content: center; }
+.call-avatar .avatar.xl { width: 128px; height: 128px; font-size: 48px; box-shadow: 0 0 0 6px rgba(255, 255, 255, .12); }
+.call-avatar .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); }
+.calling .call-avatar .ring, .ringing .call-avatar .ring { animation: call-wave 2s ease-out infinite; }
+.call-avatar .ring.r2 { animation-delay: 1s !important; }
+@keyframes call-wave { from { transform: scale(1); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
+.ringing .call-avatar .avatar { animation: call-shake 1.6s ease-in-out infinite; }
+@keyframes call-shake { 0%, 60%, 100% { transform: rotate(0); } 65%, 75%, 85% { transform: rotate(-6deg); } 70%, 80%, 90% { transform: rotate(6deg); } }
+
+/* Maru nanu video (aaynani jem) */
+.call-local {
+  position: absolute; right: 20px; bottom: 130px; z-index: 3; width: 180px; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden;
+  background: #1b1f2c; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); border: 2px solid rgba(255, 255, 255, .25);
+  animation: pop-up .3s var(--ease-pop);
+}
+.call-local video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.call-local.off video { visibility: hidden; }
+.call-local span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, .7); font-size: 13px; font-weight: 700; }
+.call-screen.calling .call-local { right: 50%; bottom: auto; top: 50%; transform: translate(50%, -40%); width: 220px; }
+
+/* Buttons */
+.call-controls { position: relative; z-index: 3; display: flex; gap: 22px; padding: 14px 22px; border-radius: 999px; background: rgba(255, 255, 255, .08); backdrop-filter: blur(12px); }
+.call-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; background: none; color: #fff; }
+.call-btn svg { box-sizing: content-box; width: 24px; height: 24px; padding: 16px; border-radius: 50%; background: rgba(255, 255, 255, .16); transition: background .2s, transform .2s var(--ease-pop); }
+.call-btn:hover svg { transform: scale(1.08); background: rgba(255, 255, 255, .26); }
+.call-btn.on svg { background: #fff; color: #111; }
+.call-btn small { font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, .8); }
+.call-btn.decline svg { background: #ef4444; }
+.call-btn.decline:hover svg { background: #dc2626; }
+.call-btn.accept svg { background: #22c55e; animation: accept-bounce 1.2s ease-in-out infinite; }
+@keyframes accept-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+/* Chat head na call button */
+.call-start:disabled { opacity: .4; cursor: default; }
+
+/* Nano sandesh: "Missed call", "Call declined"... */
+.call-notice {
+  position: fixed; left: 50%; bottom: 28px; z-index: 210; transform: translateX(-50%);
+  padding: 10px 18px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 700;
+  box-shadow: var(--shadow); animation: fade-up .25s ease-out;
+}
+
+@media (max-width: 700px) {
+  .call-local { width: 110px; right: 12px; bottom: 120px; border-radius: 14px; }
+  .call-screen.calling .call-local { width: 160px; }
+  .call-controls { gap: 14px; padding: 12px 16px; }
+  .call-btn svg { padding: 14px; }
+}
+
+/* ---------- Group call ---------- */
+.call-screen.group-call { justify-content: flex-start; gap: 14px; padding: 18px 16px 28px; background: #0b0d14; }
+.gc-head { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.gc-head b { font-size: 18px; font-weight: 900; }
+.gc-head small { color: rgba(255, 255, 255, .7); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gc-grid { flex: 1; width: 100%; max-width: 1200px; min-height: 0; display: grid; gap: 10px; grid-auto-rows: 1fr; }
+.gc-grid.n1 { grid-template-columns: 1fr; }
+.gc-grid.n2 { grid-template-columns: 1fr 1fr; }
+.gc-grid.n3, .gc-grid.n4 { grid-template-columns: 1fr 1fr; }
+.gc-grid.n5, .gc-grid.n6 { grid-template-columns: repeat(3, 1fr); }
+.gc-tile { position: relative; min-height: 0; border-radius: 18px; overflow: hidden; background: #1b1f2c; animation: pop-up .3s var(--ease-pop); }
+.gc-tile video { width: 100%; height: 100%; object-fit: cover; }
+.gc-tile video.mirror { transform: scaleX(-1); }
+.gc-tile.mine { outline: 2px solid rgba(var(--brand-rgb), .7); outline-offset: -2px; }
+.gc-avatar { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: radial-gradient(circle, rgba(var(--brand-rgb), .25), transparent 70%); }
+.gc-avatar .avatar.xl { width: 96px; height: 96px; font-size: 36px; }
+.gc-name { position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; font-weight: 800; }
+
+/* Group chat head ma "Join (3)" */
+.join-call-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: #22c55e; color: #fff; font-size: 13px; font-weight: 800; box-shadow: 0 4px 14px rgba(34, 197, 94, .4); animation: join-pulse 1.6s ease-in-out infinite; }
+.join-call-btn svg { width: 16px; height: 16px; }
+.join-call-btn:disabled { opacity: .5; animation: none; }
+@keyframes join-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .5); } 50% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); } }
+
+/* Chat list ma group par "📞 2" (call chalu che) */
+.live-call { flex-shrink: 0; padding: 1px 7px; border-radius: 999px; background: #22c55e; color: #fff; font-size: 11px; font-weight: 800; }
+
+@media (max-width: 700px) {
+  .gc-grid.n3, .gc-grid.n4, .gc-grid.n5, .gc-grid.n6 { grid-template-columns: 1fr 1fr; }
+  .gc-grid.n2 { grid-template-columns: 1fr; }
+  .join-call-btn { padding: 6px 10px; font-size: 12px; }
+}
+
+/* ---------- Call history ---------- */
+.call-history .media-head { gap: 10px; }
+.clear-calls { margin-left: auto; padding: 5px 12px !important; border-radius: 999px; background: rgba(239, 68, 68, .12) !important; color: #ef4444 !important; font-size: 12px !important; font-weight: 800; }
+.call-filters { display: flex; gap: 6px; padding: 10px 12px 6px; }
+.call-filters button { padding: 5px 14px; border-radius: 10px; background: var(--side-2, var(--surface-2)); color: var(--side-muted, var(--muted)); font-size: 13px; font-weight: 700; }
+.call-filters button.active { background: var(--brand); color: #fff; }
+.call-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; margin: 2px 8px; animation: row-in .3s ease-out both; }
+.call-row:hover { background: var(--side-2, var(--hover)); }
+.call-row-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.call-row-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--side-text, var(--text)); font-size: 15px; }
+.call-row-info small { color: var(--side-muted, var(--muted)); font-size: 12.5px; }
+.call-row.missed .call-row-info b, .call-row.missed .call-row-info small:not(.call-when) { color: #ef4444; }
+.call-arrow { display: inline-block; margin-right: 4px; font-weight: 900; }
+.call-arrow.out { color: #22c55e; }
+.call-arrow.in { color: var(--info); }
+.call-row.missed .call-arrow { color: #ef4444; }
+.call-when { font-size: 11.5px !important; opacity: .8; }
+.call-row-actions { display: flex; gap: 4px; opacity: .85; }
+.call-row-actions button { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: none; color: var(--brand); }
+.call-row-actions button:hover:not(:disabled) { background: var(--side-3, var(--surface-2)); }
+.call-row-actions button:disabled { opacity: .35; cursor: default; }
+.call-row-actions button.danger { color: var(--side-muted, var(--muted)); }
+.call-row-actions button.danger:hover { color: #ef4444; }
+.call-row-actions svg { width: 18px; height: 18px; }
+.call-empty { text-align: center; padding: 30px 16px !important; }
+body .sidebar .calls-btn { font-size: 16px; }

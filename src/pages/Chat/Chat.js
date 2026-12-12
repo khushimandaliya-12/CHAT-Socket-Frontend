@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../../services/socket';
 import { apiFetch, apiUpload } from '../../services/api';
 import { DELETE_UNDO_SECONDS, MAX_FILE_SIZE_MB, MAX_FILES } from '../../config';
@@ -23,6 +23,12 @@ import ProfileModal from '../../components/Chat/ProfileModal';
 import UserInfoPanel from '../../components/Chat/UserInfoPanel';
 import { SearchIcon, BackIcon } from '../../components/Chat/Icons';
 import { mediaKindOf, mediaLabel } from '../../utils/media';
+import useCall from '../../hooks/useCall';
+import useGroupCall from '../../hooks/useGroupCall';
+import GroupCallScreen from '../../components/Chat/GroupCallScreen';
+import CallHistoryPanel from '../../components/Chat/CallHistoryPanel';
+import CallScreen from '../../components/Chat/CallScreen';
+import { PhoneIcon, VideoIcon } from '../../components/Chat/Icons';
 
 // Dar chat ni ek olakh: user 5 -> "u5", group 7 -> "g7" (unread, typing vagere aa key thi)
 const chatKey = (type, id) => `${type === 'group' ? 'g' : 'u'}${id}`;
@@ -76,6 +82,7 @@ function Chat({ me, onLogout }) {
   const [profile, setProfile] = useState(null); // mari profile { name, avatar_url, about }
   const [showProfile, setShowProfile] = useState(false);
   const [showStarred, setShowStarred] = useState(false);
+  const [showCalls, setShowCalls] = useState(false); // call history ni yaadi
   const [showArchived, setShowArchived] = useState(false); // archived chat ni list
   const [menuOpen, setMenuOpen] = useState(false); // sidebar upar "⋮" menu
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
@@ -102,6 +109,22 @@ function Chat({ me, onLogout }) {
   pendingRef.current = pending;
   const [uploading, setUploading] = useState(false);
   const [fileError, setFileError] = useState('');
+
+  // ---------- Voice / video call ----------
+  // Call no nano sandesh ("Missed call", "Call declined"...) - koi chat khuli na hoy to pan dekhay
+  const [callNotice, setCallNotice] = useState('');
+  const noticeTimer = useRef(null);
+  const showCallNotice = useCallback((text) => {
+    setCallNotice(text);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setCallNotice(''), 4000);
+  }, []);
+  // 1-to-1 ane group call ek sathe nahi: ek chalu hoy to biji "busy"
+  const groupCallRef = useRef(null);
+  const callApi = useCall({ onError: showCallNotice, busy: groupCallRef.current?.gcall?.status === 'joined' });
+  const groupCallApi = useGroupCall({ onError: showCallNotice, busy: Boolean(callApi.call) });
+  groupCallRef.current = groupCallApi;
+  const inAnyCall = Boolean(callApi.call) || groupCallApi.gcall?.status === 'joined';
   const [dragging, setDragging] = useState(false); // file chat upar kheñchi ne laavya
   const [lightboxIndex, setLightboxIndex] = useState(null); // kai photo moti khuli che
 
@@ -1153,6 +1176,9 @@ function Chat({ me, onLogout }) {
             <b>{me.name}</b>
           </button>
           <div className="sidebar-actions">
+            <button className="icon-only calls-btn" onClick={() => setShowCalls(true)} title="Call history">
+              📞
+            </button>
             <button className="new-group-btn" onClick={() => setShowCreateGroup(true)} title="New group">
               + Group
             </button>
@@ -1179,6 +1205,15 @@ function Chat({ me, onLogout }) {
                     }}
                   >
                     ⭐ Starred messages
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowCalls(true);
+                    }}
+                  >
+                    📞 Call history
                   </button>
                   <button
                     type="button"
@@ -1225,6 +1260,14 @@ function Chat({ me, onLogout }) {
           </div>
         </div>
         {showStarred && <StarredPanel me={me} onOpen={openStarred} onClose={() => setShowStarred(false)} />}
+        {showCalls && (
+          <CallHistoryPanel
+            onClose={() => setShowCalls(false)}
+            busy={inAnyCall}
+            onCallUser={(user, type) => callApi.startCall(user, type)}
+            onCallGroup={(group, type) => groupCallApi.joinCall(group.id, type, group.name)}
+          />
+        )}
 
         {!connected && (
           <div className="conn-bar" role="status">
@@ -1276,6 +1319,11 @@ function Chat({ me, onLogout }) {
               <div className="user-info">
                 <div className="user-row">
                   <span className="user-name">{c.name}</span>
+                  {c.type === 'group' && groupCallApi.activeCalls[c.id] && (
+                    <span className="live-call" title="Call in progress">
+                      📞 {groupCallApi.activeCalls[c.id].participants.length}
+                    </span>
+                  )}
                   {c.muted && (
                     <span className="muted-icon" title="Muted">
                       🔕
@@ -1344,6 +1392,48 @@ function Chat({ me, onLogout }) {
                 )}
               </div>
               <div className="chat-head-actions">
+                {/* Group ma call chalu che ane hu andar nathi -> "Join" */}
+                {isGroup && groupCallApi.activeCalls[active.id] && groupCallApi.gcall?.status !== 'joined' && (
+                  <button
+                    type="button"
+                    className="join-call-btn"
+                    onClick={() =>
+                      groupCallApi.joinCall(active.id, groupCallApi.activeCalls[active.id].type, active.name)
+                    }
+                    disabled={Boolean(callApi.call)}
+                    title="Join the ongoing call"
+                  >
+                    {groupCallApi.activeCalls[active.id].type === 'video' ? <VideoIcon /> : <PhoneIcon />}
+                    Join ({groupCallApi.activeCalls[active.id].participants.length})
+                  </button>
+                )}
+                {/* Call buttons: 1-to-1 (block na hoy) ane group (koi call chalu na hoy) */}
+                {(isGroup ? !groupCallApi.activeCalls[active.id] : !active.blocked) && (
+                  <>
+                    <button
+                      type="button"
+                      className="media-btn icon call-start"
+                      onClick={() =>
+                        isGroup ? groupCallApi.joinCall(active.id, 'audio', active.name) : callApi.startCall(active, 'audio')
+                      }
+                      disabled={inAnyCall}
+                      title={isGroup ? 'Group voice call' : 'Voice call'}
+                    >
+                      <PhoneIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="media-btn icon call-start"
+                      onClick={() =>
+                        isGroup ? groupCallApi.joinCall(active.id, 'video', active.name) : callApi.startCall(active, 'video')
+                      }
+                      disabled={inAnyCall}
+                      title={isGroup ? 'Group video call' : 'Video call'}
+                    >
+                      <VideoIcon />
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   className={'media-btn icon' + (searchOpen ? ' on' : '')}
@@ -1545,6 +1635,10 @@ function Chat({ me, onLogout }) {
           onToggleBlock={() => toggleBlock(active)}
         />
       )}
+      {/* Call ni screen (aavto / jato / chalu) + nano sandesh */}
+      <GroupCallScreen g={groupCallApi} me={me} users={users} />
+      <CallScreen c={callApi} peer={callApi.call ? users.find((u) => u.id === callApi.call.peerId) : null} />
+      {callNotice && <div className="call-notice">📞 {callNotice}</div>}
       {infoMsg && <MessageInfoModal message={infoMsg} onClose={() => setInfoMsg(null)} />}
       {showProfile && (
         <ProfileModal profile={profile || me} onClose={() => setShowProfile(false)} onSaved={setProfile} />
