@@ -14,6 +14,14 @@ import GroupInfoPanel from '../../components/Chat/GroupInfoPanel';
 import MessageItem, { shortText } from '../../components/Chat/MessageItem';
 import ForwardModal from '../../components/Chat/ForwardModal';
 import DeleteModal from '../../components/Chat/DeleteModal';
+import Avatar from '../../components/Chat/Avatar';
+import ChatSearchBar from '../../components/Chat/ChatSearchBar';
+import PinnedBar from '../../components/Chat/PinnedBar';
+import MessageInfoModal from '../../components/Chat/MessageInfoModal';
+import StarredPanel from '../../components/Chat/StarredPanel';
+import ProfileModal from '../../components/Chat/ProfileModal';
+import UserInfoPanel from '../../components/Chat/UserInfoPanel';
+import { SearchIcon } from '../../components/Chat/Icons';
 
 // Dar chat ni ek olakh: user 5 -> "u5", group 7 -> "g7" (unread, typing vagere aa key thi)
 const chatKey = (type, id) => `${type === 'group' ? 'g' : 'u'}${id}`;
@@ -25,6 +33,9 @@ const FILTERS = [
   { key: 'read', label: 'Read' },
   { key: 'groups', label: 'Groups' },
 ];
+
+// "@naam" shodhva (pachhi akshar/ank na hoy, etle "@nir" "@nirav" ma na male)
+const mentionRe = (name) => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'iu');
 
 // Group ma bija na naam alag alag rang ma
 const NAME_COLORS = ['#e17076', '#7bc862', '#65aadd', '#a695e7', '#ee7aae', '#6ec9cb', '#faa774', '#3ba55c'];
@@ -48,7 +59,20 @@ function Chat({ me, onLogout }) {
   const typingTimer = useRef(null); // hu type karvanu bandh karu tyare "stop" mokalva
   const typingTo = useRef(null); // hu atyare kai chat ne "typing" batavi rahyo chhu
   const [showCreateGroup, setShowCreateGroup] = useState(false);
-  const [showInfo, setShowInfo] = useState(false); // group info panel
+  const [showInfo, setShowInfo] = useState(false); // jamni baju info panel (group info / contact info)
+  // ---------- Profile / setting ----------
+  const [profile, setProfile] = useState(null); // mari profile { name, avatar_url, about }
+  const [showProfile, setShowProfile] = useState(false);
+  const [showStarred, setShowStarred] = useState(false);
+  const [showArchived, setShowArchived] = useState(false); // archived chat ni list
+  const [menuOpen, setMenuOpen] = useState(false); // sidebar upar "⋮" menu
+  const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
+  // ---------- Chat ma search ----------
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchIndex, setSearchIndex] = useState(0);
+  const [infoMsg, setInfoMsg] = useState(null); // Message info popup
+  const pendingJump = useRef(null); // starred mathi chat kholi -> message load thay pachhi tya jao
   // ---------- Message par kaam ----------
   const [replyTo, setReplyTo] = useState(null); // kaya message no jawab aapiye chhiye
   const [editing, setEditing] = useState(null); // kayo message sudhariye chhiye
@@ -70,7 +94,7 @@ function Chat({ me, onLogout }) {
   const [showMedia, setShowMedia] = useState(false); // jamni baju media panel
   const voice = useVoiceRecorder();
   const [notifPermission, setNotifPermission] = useState(
-    'Notification' in window ? Notification.permission : 'unsupported'
+    'Notification' in window ? Notification.permission : 'unsupported',
   );
 
   // socket listener ma latest value joie, etle ref ma pan rakhiye
@@ -80,12 +104,14 @@ function Chat({ me, onLogout }) {
   usersRef.current = users;
   const groupsRef = useRef([]);
   groupsRef.current = groups;
+  const messagesRef = useRef([]);
+  messagesRef.current = messages;
+  const loadChatRef = useRef(null); // socket listener mathi taju loadChat bolavva
 
   const isGroup = selected?.type === 'group';
 
   // Aa chat ma atyare kon kon type kare che (user id list)
-  const typersIn = (key) =>
-    [...typing].filter((t) => t.startsWith(`${key}|`)).map((t) => Number(t.split('|')[1]));
+  const typersIn = (key) => [...typing].filter((t) => t.startsWith(`${key}|`)).map((t) => Number(t.split('|')[1]));
   const typersHere = selected ? typersIn(selected.key) : [];
   const isTypingHere = typersHere.length > 0;
 
@@ -132,6 +158,11 @@ function Chat({ me, onLogout }) {
   // ---------- 2) Socket listeners ----------
   useEffect(() => {
     socket.on('users_changed', loadUsers);
+    const loadProfile = () =>
+      apiFetch('/users/me')
+        .then(setProfile)
+        .catch(() => {});
+    socket.on('users_changed', loadProfile);
     socket.on('groups_changed', loadGroups);
 
     // ---------- ONLINE / LAST SEEN ----------
@@ -175,7 +206,17 @@ function Chat({ me, onLogout }) {
     socket.on('presence', onPresence);
 
     // Connection: tutyu hoy tyare online list juni gani (kadhi nakho), jodaay tyare fari lavo
-    const onConnect = () => setConnected(true);
+    // Pehli vaar sivay jyare pan fari jodaay: vachche chukela message / list fari lavo (refresh vagar)
+    let wasConnected = socket.connected;
+    const onConnect = () => {
+      setConnected(true);
+      if (wasConnected) {
+        loadUsers();
+        loadGroups();
+        if (selectedRef.current) loadChatRef.current?.(selectedRef.current);
+      }
+      wasConnected = true;
+    };
     const onDisconnect = () => {
       setConnected(false);
       setOnline(new Set());
@@ -217,7 +258,7 @@ function Chat({ me, onLogout }) {
       setMessages((old) => old.map(update));
       // sidebar na chhella message ni tick pan
       setUsers((old) =>
-        old.map((u) => (changed.has(u.last_message?.id) ? { ...u, last_message: update(u.last_message) } : u))
+        old.map((u) => (changed.has(u.last_message?.id) ? { ...u, last_message: update(u.last_message) } : u)),
       );
     };
     socket.on('messages_status', onStatus);
@@ -236,7 +277,9 @@ function Chat({ me, onLogout }) {
     const onMembersChanged = ({ group_id }) => {
       const open = selectedRef.current;
       if (open?.type === 'group' && open.id === group_id) {
-        apiFetch(`/groups/${group_id}/messages`).then((data) => setMembers(data.members)).catch(handleError);
+        apiFetch(`/groups/${group_id}/messages`)
+          .then((data) => setMembers(data.members))
+          .catch(handleError);
       }
     };
     socket.on('group_members_changed', onMembersChanged);
@@ -262,7 +305,14 @@ function Chat({ me, onLogout }) {
       // message fakt tyare j batavo jo e atyare khuli chat no hoy
       const chatIsOpen = selectedRef.current?.key === key;
       if (chatIsOpen) {
-        setMessages((old) => [...old, msg]);
+        // maro kamchalau (🕓) message hoy to ene j badlo, nahi to umero; ek j message be vaar nahi
+        setMessages((old) => {
+          if (old.some((m) => m.id === msg.id)) return old;
+          if (msg.client_id && old.some((m) => m.client_id === msg.client_id && m.temp)) {
+            return old.map((m) => (m.client_id === msg.client_id && m.temp ? msg : m));
+          }
+          return [...old, msg];
+        });
         if (msg.sender_id !== me.id) markSeen(); // bija no message, chat khuli che -> seen
       }
 
@@ -273,11 +323,19 @@ function Chat({ me, onLogout }) {
       if (!chatIsOpen) setUnread((old) => ({ ...old, [key]: (old[key] || 0) + 1 }));
 
       // (b) chat khuli nathi ATHVA user biji tab/window ma che -> browser popup batavo
+      //     Mute kareli chat ma nahi, pan group ma MANE @mention karyo hoy to mute hoy to pan aave
+      const chat = inGroup
+        ? groupsRef.current.find((g) => g.id === msg.group_id)
+        : usersRef.current.find((u) => u.id === msg.sender_id);
+      const mentionsMe = inGroup && mentionRe(me.name).test(msg.text || '');
+      if (chat?.muted && !mentionsMe) return;
       if ((!chatIsOpen || document.hidden) && window.Notification?.permission === 'granted') {
-        const chat = inGroup
-          ? groupsRef.current.find((g) => g.id === msg.group_id)
-          : usersRef.current.find((u) => u.id === msg.sender_id);
-        const title = inGroup ? `${msg.sender_name} @ ${chat?.name || 'Group'}` : chat?.name || 'Navo message';
+        const title = inGroup
+          ? `${msg.sender_name} ${mentionsMe ? 'e tamne mention karya' : ''} @ ${chat?.name || 'Group'}`.replace(
+              '  ',
+              ' ',
+            )
+          : chat?.name || 'Navo message';
         const n = new Notification(title, {
           body: msg.text || (msg.file_name ? `📎 ${msg.file_name}` : ''),
           tag: `chat_${key}`, // ek j chat na ghana message hoy to ek j popup update thay
@@ -305,7 +363,7 @@ function Chat({ me, onLogout }) {
             return { ...m, reply_to: r };
           }
           return m;
-        })
+        }),
       );
       const patchLast = (list) =>
         list.map((c) => (c.last_message?.id === id ? { ...c, last_message: { ...c.last_message, ...changes } } : c));
@@ -325,6 +383,7 @@ function Chat({ me, onLogout }) {
       const found = inGroup
         ? groupsRef.current.find((g) => g.id === r.group_id)
         : usersRef.current.find((u) => u.id === r.user_id);
+      if (found?.muted) return; // mute kareli chat
       const n = new Notification(inGroup ? `${r.user_name} @ ${found?.name || 'Group'}` : r.user_name, {
         body: `${r.emoji} reacted to: "${shortText(r)}"`,
         tag: `react_${r.message_id}`, // ek j message par fari react kare to e j popup update thay
@@ -338,14 +397,20 @@ function Chat({ me, onLogout }) {
     };
     socket.on('reaction_added', onReaction);
 
+    // Server e message na lidho (jem ke block) -> karan batavo
+    const onMessageError = ({ error }) => setFileError(error);
+    socket.on('message_error', onMessageError);
+
     // "Mara mate delete" -> list mathi kadho
     const onHidden = ({ id }) => setMessages((old) => old.filter((m) => m.id !== id));
     socket.on('message_hidden', onHidden);
 
     loadUsers();
     loadGroups();
+    apiFetch('/users/me').then(setProfile).catch(handleError);
     return () => {
       socket.off('users_changed', loadUsers);
+      socket.off('users_changed', loadProfile);
       socket.off('groups_changed', loadGroups);
       socket.off('typing', onTyping);
       Object.values(typingTimeouts).forEach(clearTimeout);
@@ -365,9 +430,26 @@ function Chat({ me, onLogout }) {
       socket.off('message_updated', onUpdated);
       socket.off('message_hidden', onHidden);
       socket.off('reaction_added', onReaction);
+      socket.off('message_error', onMessageError);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me.id]);
+
+  // ---------- Dark mode (browser ma yaad rahe) ----------
+  useEffect(() => {
+    document.body.classList.toggle('dark', dark);
+    localStorage.setItem('theme', dark ? 'dark' : 'light');
+  }, [dark]);
+
+  // Starred mathi chat kholi hoy to message aavya pachhi e message par jao
+  useEffect(() => {
+    if (pendingJump.current && messages.some((m) => m.id === pendingJump.current)) {
+      const id = pendingJump.current;
+      pendingJump.current = null;
+      setTimeout(() => jumpTo(id), 50);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages]);
 
   // ---------- Browser tab na title ma total unread batavo: "(3) Chat App" ----------
   useEffect(() => {
@@ -379,6 +461,34 @@ function Chat({ me, onLogout }) {
   const askPermission = () => Notification.requestPermission().then(setNotifPermission);
 
   // ---------- 3) Chat kholo tyare juna message DB thi lavo ----------
+  // (loadChat niche che; socket listener mate ref ma pan rakhiye - niche set thay)
+  // Fari jodaya pachhi pan aa j vaparay (connection tutyu e vakhte aavela message lava).
+  // Haju server sudhi na pahonchela (🕓 / ⚠) kamchalau message rakhi muko.
+  const loadChat = (chat) => {
+    const keepTemp = (list) => (old) => [...list, ...old.filter((m) => m.temp)];
+    const stillOpen = () => selectedRef.current?.key === chat.key; // vachche biji chat kholi hoy to nahi
+    if (chat.type === 'group') {
+      return apiFetch(`/groups/${chat.id}/messages`)
+        .then((data) => {
+          if (!stillOpen()) return;
+          setMessages(keepTemp(data.messages));
+          setMembers(data.members);
+          if (!document.hidden) socket.emit('mark_group_read', { group_id: chat.id });
+        })
+        .catch(handleError);
+    }
+    // "Hu kon chhu" server token thi jaane che, etle URL ma fakt samne vala nu id
+    return apiFetch(`/users/messages/${chat.id}`)
+      .then((list) => {
+        if (!stillOpen()) return;
+        setMessages(keepTemp(list));
+        // chat kholi etle samne vala na message "seen" (tab dekhati hoy to j)
+        if (!document.hidden) socket.emit('mark_seen', { other_id: chat.id });
+      })
+      .catch(handleError);
+  };
+  loadChatRef.current = loadChat;
+
   useEffect(() => {
     if (!selected) return;
     const { type, id, key } = selected;
@@ -386,24 +496,7 @@ function Chat({ me, onLogout }) {
     setMessages([]);
     setMembers([]);
 
-    if (type === 'group') {
-      apiFetch(`/groups/${id}/messages`)
-        .then((data) => {
-          setMessages(data.messages);
-          setMembers(data.members);
-          if (!document.hidden) socket.emit('mark_group_read', { group_id: id });
-        })
-        .catch(handleError);
-    } else {
-      // "Hu kon chhu" server token thi jaane che, etle URL ma fakt samne vala nu id
-      apiFetch(`/users/messages/${id}`)
-        .then((list) => {
-          setMessages(list);
-          // chat kholi etle samne vala na message "seen" (tab dekhati hoy to j)
-          if (!document.hidden) socket.emit('mark_seen', { other_id: id });
-        })
-        .catch(handleError);
-    }
+    loadChat({ type, id, key });
 
     // biji chat kholi etle: "typing" bandh, ane file / photo / panel bandh
     return () => {
@@ -415,6 +508,8 @@ function Chat({ me, onLogout }) {
       setShowInfo(false);
       setReplyTo(null);
       setEditing(null);
+      setSearchOpen(false);
+      setSearchQuery('');
       voice.cancel();
       commitDelete(); // biji chat kholi -> baki rahelu delete have j kari do
     };
@@ -527,13 +622,60 @@ function Chat({ me, onLogout }) {
 
   // ---------- 6) Message mokalo (text, file o, ke banne) ----------
   // sender_id nathi mokalta: server token mathi jaane che ke kone mokalyu
-  const emitMessage = (chat, payload) => {
-    if (chat.type === 'group') socket.emit('group_message', { group_id: chat.id, ...payload });
-    else socket.emit('private_message', { receiver_id: chat.id, ...payload });
+  // 1) Message turant 🕓 sathe chat ma dekhay (kamchalau, "temp")
+  // 2) Server ne mokalo ane "malyu" (ack) ni 8 second raah juo
+  // 3) Server no message aave tyare kamchalau ne badle (client_id thi oolkhay)
+  // 4) Ack na aave -> "⚠ Mokalyo nahi · Retry" ane connection fari jodo (mrut connection)
+  const SEND_TIMEOUT_MS = 8000;
+  const emitMessage = (chat, payload, existingClientId) => {
+    const clientId = existingClientId || `c${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const body = { ...payload, client_id: clientId };
+    const temp = {
+      id: `temp-${clientId}`,
+      client_id: clientId,
+      temp: true,
+      status: 'pending',
+      chat,
+      payload,
+      sender_id: me.id,
+      sender_name: me.name,
+      text: payload.text || '',
+      file_url: payload.file?.file_url || null,
+      file_name: payload.file?.file_name || null,
+      file_type: payload.file?.file_type || null,
+      file_size: payload.file?.file_size || null,
+      reply_to: payload.reply_to_id ? messagesRef.current.find((m) => m.id === payload.reply_to_id) || null : null,
+      reactions: [],
+      created_at: new Date().toISOString(),
+    };
+    if (selectedRef.current?.key === chat.key) {
+      setMessages((old) =>
+        old.some((m) => m.client_id === clientId)
+          ? old.map((m) => (m.client_id === clientId ? temp : m))
+          : [...old, temp],
+      );
+    }
+
+    const event = chat.type === 'group' ? 'group_message' : 'private_message';
+    const target = chat.type === 'group' ? { group_id: chat.id } : { receiver_id: chat.id };
+    socket.timeout(SEND_TIMEOUT_MS).emit(event, { ...target, ...body }, (err, res) => {
+      if (!err && res?.ok) return; // server no message receive_message thi aavse ane temp ne badlse
+      setMessages((old) =>
+        old.map((m) => (m.client_id === clientId && m.temp ? { ...m, status: 'failed', error: res?.error } : m)),
+      );
+      if (err) {
+        // javab j na aavyo -> connection mrut hashe, todi ne fari jodo
+        socket.disconnect();
+        socket.connect();
+      }
+    });
   };
 
-  const updateItem = (id, changes) =>
-    setPending((old) => old.map((it) => (it.id === id ? { ...it, ...changes } : it)));
+  // ⚠ par "Retry": e j client_id thi fari mokalo (server e pehla save karyo hoy to dublicate na dekhay)
+  const retryMessage = (m) => emitMessage(m.chat, m.payload, m.client_id);
+  const discardMessage = (m) => setMessages((old) => old.filter((x) => x.id !== m.id));
+
+  const updateItem = (id, changes) => setPending((old) => old.map((it) => (it.id === id ? { ...it, ...changes } : it)));
 
   const send = async (e) => {
     e.preventDefault();
@@ -573,7 +715,11 @@ function Chat({ me, onLogout }) {
       try {
         const uploaded = await apiUpload('/users/upload', item.file, (p) => updateItem(item.id, { progress: p }));
         // caption ane reply pehli file sathe j jaay
-        emitMessage(chat, { text: captionSent ? '' : caption, file: uploaded, reply_to_id: captionSent ? null : replyId });
+        emitMessage(chat, {
+          text: captionSent ? '' : caption,
+          file: uploaded,
+          reply_to_id: captionSent ? null : replyId,
+        });
         captionSent = true;
         removePending(item.id);
       } catch (err) {
@@ -668,7 +814,15 @@ function Chat({ me, onLogout }) {
 
     // Screen par turant badlo
     if (forEveryone) {
-      const blank = { deleted_at: new Date().toISOString(), text: '', file_url: null, file_name: null, file_type: null, reactions: [], reply_to: null };
+      const blank = {
+        deleted_at: new Date().toISOString(),
+        text: '',
+        file_url: null,
+        file_name: null,
+        file_type: null,
+        reactions: [],
+        reply_to: null,
+      };
       setMessages((old) => old.map((m) => (m.id === message.id ? { ...m, ...blank } : m)));
     } else {
       setMessages((old) => old.filter((m) => m.id !== message.id));
@@ -678,7 +832,7 @@ function Chat({ me, onLogout }) {
     pending.timer = setTimeout(commitDelete, DELETE_UNDO_SECONDS * 1000);
     pending.ticker = setInterval(
       () => setUndoDelete((u) => (u ? { ...u, secondsLeft: Math.max(u.secondsLeft - 1, 0) } : u)),
-      1000
+      1000,
     );
     undoRef.current = pending;
     setUndoDelete({ message, forEveryone, secondsLeft: DELETE_UNDO_SECONDS });
@@ -694,7 +848,7 @@ function Chat({ me, onLogout }) {
     setMessages((old) =>
       old.some((m) => m.id === original.id)
         ? old.map((m) => (m.id === original.id ? original : m))
-        : [...old, original].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id)
+        : [...old, original].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id),
     );
     undoRef.current = null;
     setUndoDelete(null);
@@ -717,6 +871,73 @@ function Chat({ me, onLogout }) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setHighlightId(id);
     setTimeout(() => setHighlightId((cur) => (cur === id ? null : cur)), 1600);
+  };
+
+  // ---------- Pin / Star ----------
+  const pinMessage = (m, pinned) => socket.emit('pin_message', { message_id: m.id, pinned });
+
+  const starMessage = async (m) => {
+    try {
+      const { starred } = await apiFetch(`/messages/${m.id}/star`, { method: 'POST' });
+      setMessages((old) => old.map((x) => (x.id === m.id ? { ...x, starred } : x)));
+    } catch (err) {
+      handleError(err);
+    }
+  };
+
+  // Starred list mathi: e chat kholo ane message par jao
+  const openStarred = (m) => {
+    const chat = chatsRef.current.find((c) => c.type === m.chat.type && c.id === m.chat.id);
+    setShowStarred(false);
+    if (!chat) return;
+    if (selected?.key === chat.key) return jumpTo(m.id);
+    pendingJump.current = m.id;
+    openChat(chat);
+  };
+
+  // ---------- Mute / Archive / Block ----------
+  const patchChat = (chat, changes) => {
+    const apply = (list) => list.map((x) => (x.id === chat.id ? { ...x, ...changes } : x));
+    if (chat.type === 'group') setGroups(apply);
+    else setUsers(apply);
+  };
+
+  const updateSettings = async (chat, changes) => {
+    try {
+      const saved = await apiFetch(`/chats/${chat.type}/${chat.id}/settings`, { method: 'PUT', body: changes });
+      patchChat(chat, saved);
+    } catch (err) {
+      setFileError(err.message);
+    }
+  };
+
+  const toggleBlock = async (user) => {
+    try {
+      const { blocked } = await apiFetch(`/users/${user.id}/block`, { method: user.blocked ? 'DELETE' : 'POST' });
+      patchChat({ ...user, type: 'user' }, { blocked });
+    } catch (err) {
+      setFileError(err.message);
+    }
+  };
+
+  // ---------- Chat ma search ----------
+  const searchTerm = searchOpen ? searchQuery.trim().toLowerCase() : '';
+  const searchMatches = searchTerm
+    ? messages.filter((m) => !m.deleted_at && m.text?.toLowerCase().includes(searchTerm)).map((m) => m.id)
+    : [];
+  const searchCurrentId = searchMatches.length
+    ? searchMatches[searchMatches.length - 1 - (searchIndex % searchMatches.length)]
+    : null;
+
+  // Navu result -> e message sudhi scroll (navi thi juna taraf)
+  useEffect(() => {
+    if (searchCurrentId)
+      document.getElementById(`msg-${searchCurrentId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [searchCurrentId]);
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery('');
   };
 
   // ---------- 9) Group: banavo / chhodo ----------
@@ -751,10 +972,15 @@ function Chat({ me, onLogout }) {
     if (!m.file_name) return m.text;
     const kind = fileKind(m.file_type);
     const label =
-      kind === 'image' ? '📷 Photo'
-      : kind === 'video' ? '🎥 Video'
-      : kind === 'audio' ? (m.file_name.startsWith('voice-') ? '🎤 Voice message' : '🎵 Audio')
-      : `📄 ${m.file_name}`;
+      kind === 'image'
+        ? '📷 Photo'
+        : kind === 'video'
+          ? '🎥 Video'
+          : kind === 'audio'
+            ? m.file_name.startsWith('voice-')
+              ? '🎤 Voice message'
+              : '🎵 Audio'
+            : `📄 ${m.file_name}`;
     return m.text ? `${label.split(' ')[0]} ${m.text}` : label;
   };
 
@@ -792,7 +1018,8 @@ function Chat({ me, onLogout }) {
   };
 
   // Group member nu naam id thi
-  const memberName = (id) => members.find((m) => m.id === id)?.name || usersRef.current.find((u) => u.id === id)?.name || 'Koi';
+  const memberName = (id) =>
+    members.find((m) => m.id === id)?.name || usersRef.current.find((u) => u.id === id)?.name || 'Koi';
 
   // Group ma mara message ni tick: bija BADHA members e joyu hoy to blue ✓✓, nahi to ✓
   const groupTickStatus = (m) => {
@@ -814,8 +1041,16 @@ function Chat({ me, onLogout }) {
     return tb - ta || a.name.localeCompare(b.name);
   });
 
-  const unreadChats = chats.filter((c) => unread[c.key] > 0).length;
-  const shownChats = chats.filter((c) => {
+  const chatsRef = useRef([]);
+  chatsRef.current = chats;
+  // Khuli chat nu taju roop (list ma naam / photo / mute badlay to header ma pan)
+  const active = selected ? { ...selected, ...(chats.find((c) => c.key === selected.key) || {}) } : null;
+
+  const archivedChats = chats.filter((c) => c.archived);
+  const archivedUnread = archivedChats.filter((c) => unread[c.key] > 0).length;
+  const mainChats = showArchived ? archivedChats : chats.filter((c) => !c.archived);
+  const unreadChats = mainChats.filter((c) => unread[c.key] > 0).length;
+  const shownChats = mainChats.filter((c) => {
     if (filter === 'unread') return unread[c.key] > 0;
     if (filter === 'read') return c.last_message && !(unread[c.key] > 0);
     if (filter === 'groups') return c.type === 'group';
@@ -827,14 +1062,17 @@ function Chat({ me, onLogout }) {
     read: 'Haju koi vanchayeli chat nathi',
     groups: 'Haju koi group nathi. Upar "+ Group" thi banavo.',
   }[filter];
+  const pinnedMessages = messages
+    .filter((m) => m.pinned_at && !m.deleted_at)
+    .sort((a, b) => new Date(b.pinned_at) - new Date(a.pinned_at));
+  const mentionUsers = isGroup ? members.filter((m) => m.id !== me.id) : null;
+  const mentionNames = isGroup ? members.map((m) => m.name) : null;
 
   // Sidebar na ek chat ni biji line (preview)
   const renderPreview = (c) => {
     const typers = typersIn(c.key);
     if (typers.length) {
-      return (
-        <small className="typing">{c.type === 'group' ? groupTypingText(typers) : 'typing...'}</small>
-      );
+      return <small className="typing">{c.type === 'group' ? groupTypingText(typers) : 'typing...'}</small>;
     }
     const m = c.last_message;
     const mine = m?.sender_id === me.id;
@@ -861,14 +1099,66 @@ function Chat({ me, onLogout }) {
       {/* Dabi baju: chats */}
       <aside className="sidebar">
         <div className="sidebar-head">
-          <b>{me.name}</b>
+          <button type="button" className="me-btn" onClick={() => setShowProfile(true)} title="Mari profile">
+            <Avatar name={me.name} url={profile?.avatar_url} size="sm" />
+            <b>{me.name}</b>
+          </button>
           <div className="sidebar-actions">
             <button className="new-group-btn" onClick={() => setShowCreateGroup(true)} title="Navo group banavo">
               + Group
             </button>
-            <button onClick={onLogout}>Logout</button>
+            <span className="menu-wrap">
+              <button className="icon-only" onClick={() => setMenuOpen((v) => !v)} title="Vadhu">
+                ⋮
+              </button>
+              {menuOpen && (
+                <span className="msg-menu side-menu" onMouseLeave={() => setMenuOpen(false)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowProfile(true);
+                    }}
+                  >
+                    👤 Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowStarred(true);
+                    }}
+                  >
+                    ⭐ Starred messages
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowArchived(true);
+                    }}
+                  >
+                    🗄️ Archived chats
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setDark((v) => !v);
+                    }}
+                  >
+                    {dark ? '☀️ Light mode' : '🌙 Dark mode'}
+                  </button>
+                  <div className="msg-menu-sep" />
+                  <button type="button" className="danger" onClick={onLogout}>
+                    ⎋ Logout
+                  </button>
+                </span>
+              )}
+            </span>
           </div>
         </div>
+        {showStarred && <StarredPanel me={me} onOpen={openStarred} onClose={() => setShowStarred(false)} />}
 
         {!connected && (
           <div className="conn-bar" role="status">
@@ -886,28 +1176,45 @@ function Chat({ me, onLogout }) {
         </div>
 
         {notifPermission === 'default' && (
-          <button className="notif-btn" onClick={askPermission}>🔔 Notification chalu karo</button>
+          <button className="notif-btn" onClick={askPermission}>
+            🔔 Notification chalu karo
+          </button>
         )}
 
         <div className="chat-list">
-          {shownChats.length === 0 && <p className="hint">{emptyText}</p>}
+          {showArchived ? (
+            <button type="button" className="archived-row back" onClick={() => setShowArchived(false)}>
+              ← Archived chats ({archivedChats.length})
+            </button>
+          ) : (
+            archivedChats.length > 0 && (
+              <button type="button" className="archived-row" onClick={() => setShowArchived(true)}>
+                🗄️ Archived <span>{archivedChats.length}</span>
+                {archivedUnread > 0 && <span className="badge muted-badge">{archivedUnread}</span>}
+              </button>
+            )
+          )}
+          {shownChats.length === 0 && <p className="hint">{showArchived ? 'Koi archived chat nathi' : emptyText}</p>}
           {shownChats.map((c) => (
             <div
               key={c.key}
               className={'user' + (selected?.key === c.key ? ' active' : '')}
               onClick={() => openChat(c)}
             >
-              {c.type === 'group' ? (
-                <span className="avatar group">{initials(c.name)}</span>
-              ) : (
-                <span className="avatar">
-                  {c.name[0].toUpperCase()}
-                  {online.has(c.id) && <span className="online-dot" />}
-                </span>
-              )}
+              <Avatar
+                name={c.name}
+                url={c.avatar_url}
+                group={c.type === 'group'}
+                online={c.type === 'user' && online.has(c.id)}
+              />
               <div className="user-info">
                 <div className="user-row">
                   <span className="user-name">{c.name}</span>
+                  {c.muted && (
+                    <span className="muted-icon" title="Muted">
+                      🔕
+                    </span>
+                  )}
                   {c.last_message && (
                     <small className={'user-time' + (unread[c.key] > 0 ? ' unread' : '')}>
                       {listTime(c.last_message.created_at)}
@@ -916,7 +1223,9 @@ function Chat({ me, onLogout }) {
                 </div>
                 <div className="user-row">
                   {renderPreview(c)}
-                  {unread[c.key] > 0 && <span className="badge">{unread[c.key]}</span>}
+                  {unread[c.key] > 0 && (
+                    <span className={'badge' + (c.muted ? ' muted-badge' : '')}>{unread[c.key]}</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -931,42 +1240,59 @@ function Chat({ me, onLogout }) {
         ) : (
           <>
             <div className="chat-head">
-              {isGroup ? (
-                <span className="avatar group">{initials(selected.name)}</span>
-              ) : (
-                <span className="avatar">{selected.name[0].toUpperCase()}</span>
-              )}
+              <Avatar
+                name={active.name}
+                url={active.avatar_url}
+                group={isGroup}
+                onClick={() => {
+                  setShowMedia(false);
+                  setShowInfo((v) => !v);
+                }}
+              />
               <div
-                className={'chat-head-info' + (isGroup ? ' clickable' : '')}
-                onClick={isGroup ? () => setShowInfo((v) => !v) : undefined}
+                className="chat-head-info clickable"
+                onClick={() => {
+                  setShowMedia(false);
+                  setShowInfo((v) => !v);
+                }}
               >
-                <b>{selected.name}</b>
+                <b>
+                  {active.name} {active.muted && <span className="muted-icon">🔕</span>}
+                </b>
                 {isTypingHere ? (
                   <small className="status typing">{isGroup ? groupTypingText(typersHere) : 'typing...'}</small>
                 ) : isGroup ? (
                   <small className="status">
                     {members.map((m) => (m.id === me.id ? 'You' : m.name)).join(', ') || 'Group'}
                   </small>
+                ) : active.blocked ? (
+                  <small className="status">Blocked</small>
                 ) : (
                   <small className={online.has(selected.id) ? 'status online' : 'status'}>
-                    {online.has(selected.id) ? 'online' : lastSeenText(selected.last_seen)}
+                    {online.has(selected.id) ? 'online' : lastSeenText(active.last_seen)}
                   </small>
                 )}
               </div>
               <div className="chat-head-actions">
-                {isGroup && (
-                  <button
-                    type="button"
-                    className="media-btn"
-                    onClick={() => {
-                      setShowMedia(false);
-                      setShowInfo((v) => !v);
-                    }}
-                    title="Group info"
-                  >
-                    👥
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className={'media-btn icon' + (searchOpen ? ' on' : '')}
+                  onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                  title="Aa chat ma shodho"
+                >
+                  <SearchIcon />
+                </button>
+                <button
+                  type="button"
+                  className="media-btn"
+                  onClick={() => {
+                    setShowMedia(false);
+                    setShowInfo((v) => !v);
+                  }}
+                  title={isGroup ? 'Group info' : 'Contact info'}
+                >
+                  {isGroup ? '👥' : 'ℹ️'}
+                </button>
                 <button
                   type="button"
                   className="media-btn"
@@ -980,6 +1306,22 @@ function Chat({ me, onLogout }) {
                 </button>
               </div>
             </div>
+
+            {searchOpen && (
+              <ChatSearchBar
+                query={searchQuery}
+                onQuery={(q) => {
+                  setSearchQuery(q);
+                  setSearchIndex(0);
+                }}
+                count={searchMatches.length}
+                index={searchIndex % Math.max(searchMatches.length, 1)}
+                onNext={() => setSearchIndex((i) => i + 1)}
+                onPrev={() => setSearchIndex((i) => (i - 1 + searchMatches.length) % searchMatches.length)}
+                onClose={closeSearch}
+              />
+            )}
+            <PinnedBar pinned={pinnedMessages} onJump={jumpTo} onUnpin={(m) => pinMessage(m, false)} />
 
             <div className="messages">
               {messages.map((m, i) => {
@@ -1004,6 +1346,14 @@ function Chat({ me, onLogout }) {
                     onForward={setForwardMsg}
                     onDelete={setDeleteMsg}
                     onCopy={copyText}
+                    onRetry={retryMessage}
+                    onDiscard={discardMessage}
+                    onPin={pinMessage}
+                    onStar={starMessage}
+                    onInfo={setInfoMsg}
+                    mentionNames={mentionNames}
+                    search={searchTerm}
+                    searchCurrent={searchCurrentId === m.id}
                   />
                 );
               })}
@@ -1029,43 +1379,53 @@ function Chat({ me, onLogout }) {
             {(fileError || voice.error) && <div className="file-error-bar">{fileError || voice.error}</div>}
             {undoDelete && (
               <div className="undo-bar" role="status">
-                <span>
-                  🗑️ Message delete thayo{undoDelete.forEveryone ? ' (badha mate)' : ''}
-                </span>
+                <span>🗑️ Message delete thayo{undoDelete.forEveryone ? ' (badha mate)' : ''}</span>
                 <button type="button" onClick={undoDeleteMessage}>
                   Undo ({undoDelete.secondsLeft})
                 </button>
               </div>
             )}
 
-            <Composer
-              text={text}
-              onTextChange={onTextChange}
-              onPaste={onPaste}
-              onSubmit={send}
-              onPickFiles={addFiles}
-              hasFiles={pending.length > 0}
-              uploading={uploading}
-              voice={voice}
-              onSendVoice={sendVoice}
-              editing={Boolean(editing)}
-              onEscape={cancelBanner}
-              banner={
-                editing || replyTo ? (
-                  <div className={'compose-banner' + (editing ? ' edit' : '')}>
-                    <div>
-                      <b>
-                        {editing
-                          ? '✏️ Message sudharo'
-                          : `↩ ${replyTo.sender_id === me.id ? 'Tamara' : replyTo.sender_name || memberName(replyTo.sender_id)} message no jawab`}
-                      </b>
-                      <span>{shortText(editing || replyTo)}</span>
+            {!isGroup && active.blocked ? (
+              <div className="blocked-bar">
+                Tame {active.name} ne block karyo chhe.{' '}
+                <button type="button" onClick={() => toggleBlock(active)}>
+                  Unblock
+                </button>
+              </div>
+            ) : (
+              <Composer
+                mentionUsers={mentionUsers}
+                text={text}
+                onTextChange={onTextChange}
+                onPaste={onPaste}
+                onSubmit={send}
+                onPickFiles={addFiles}
+                hasFiles={pending.length > 0}
+                uploading={uploading}
+                voice={voice}
+                onSendVoice={sendVoice}
+                editing={Boolean(editing)}
+                onEscape={cancelBanner}
+                banner={
+                  editing || replyTo ? (
+                    <div className={'compose-banner' + (editing ? ' edit' : '')}>
+                      <div>
+                        <b>
+                          {editing
+                            ? '✏️ Message sudharo'
+                            : `↩ ${replyTo.sender_id === me.id ? 'Tamara' : replyTo.sender_name || memberName(replyTo.sender_id)} message no jawab`}
+                        </b>
+                        <span>{shortText(editing || replyTo)}</span>
+                      </div>
+                      <button type="button" onClick={cancelBanner} title="Cancel (Esc)">
+                        ✕
+                      </button>
                     </div>
-                    <button type="button" onClick={cancelBanner} title="Cancel (Esc)">✕</button>
-                  </div>
-                ) : null
-              }
-            />
+                  ) : null
+                }
+              />
+            )}
 
             {dragging && <div className="drop-overlay">📎 File ahiya chhodo</div>}
           </>
@@ -1077,13 +1437,32 @@ function Chat({ me, onLogout }) {
       )}
       {isGroup && showInfo && (
         <GroupInfoPanel
-          group={selected}
+          group={active}
           members={members}
           me={me}
           online={online}
+          allUsers={users}
           onClose={() => setShowInfo(false)}
           onLeave={leaveGroup}
+          onToggleMute={() => updateSettings(active, { muted: !active.muted })}
+          onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
+          onError={setFileError}
         />
+      )}
+      {selected && !isGroup && showInfo && (
+        <UserInfoPanel
+          user={active}
+          online={online.has(active.id)}
+          lastSeen={lastSeenText(active.last_seen)}
+          onClose={() => setShowInfo(false)}
+          onToggleMute={() => updateSettings(active, { muted: !active.muted })}
+          onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
+          onToggleBlock={() => toggleBlock(active)}
+        />
+      )}
+      {infoMsg && <MessageInfoModal message={infoMsg} onClose={() => setInfoMsg(null)} />}
+      {showProfile && (
+        <ProfileModal profile={profile || me} onClose={() => setShowProfile(false)} onSaved={setProfile} />
       )}
       {lightboxIndex !== null && images[lightboxIndex] && (
         <Lightbox

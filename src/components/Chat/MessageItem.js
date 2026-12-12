@@ -2,7 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { MESSAGE_EDIT_MINUTES } from '../../config';
 import { fileKind } from '../../utils/file';
 import MessageFile from './MessageFile';
-import { CopyIcon, EditIcon, EmojiIcon, ForwardIcon, MoreIcon, ReplyIcon, TrashIcon } from './Icons';
+import RichText from './RichText';
+import {
+  CopyIcon,
+  EditIcon,
+  EmojiIcon,
+  ForwardIcon,
+  InfoIcon,
+  MoreIcon,
+  PinIcon,
+  ReplyIcon,
+  StarIcon,
+  TrashIcon,
+} from './Icons';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
@@ -37,6 +49,14 @@ function MessageItem({
   onForward,
   onDelete,
   onCopy,
+  onRetry, // ⚠ na mokalayelo message fari mokalo
+  onDiscard, // ⚠ na mokalayelo message kadhi nakho
+  onPin, // (message, pinned true/false)
+  onStar,
+  onInfo, // fakt mara message mate
+  mentionNames, // group members na naam (@mention highlight)
+  search, // chat search no shabd (pilo highlight)
+  searchCurrent, // aa message search nu atyare nu result che?
 }) {
   const [menu, setMenu] = useState(null); // null | 'react' | 'more'
   const [openUp, setOpenUp] = useState(true); // menu upar khule ke niche (jagya pramane)
@@ -84,7 +104,7 @@ function MessageItem({
     <div
       ref={ref}
       id={`msg-${m.id}`}
-      className={`msg-row ${mine ? 'mine' : 'theirs'}${highlighted ? ' highlight' : ''}${grouped.length ? ' has-reactions' : ''}`}
+      className={`msg-row ${mine ? 'mine' : 'theirs'}${highlighted || searchCurrent ? ' highlight' : ''}${grouped.length ? ' has-reactions' : ''}`}
     >
       <div className={'bubble ' + (mine ? 'mine' : 'theirs') + (deleted ? ' deleted' : '')}>
         {showName && (
@@ -94,7 +114,9 @@ function MessageItem({
         )}
 
         {deleted ? (
-          <div className="msg-text deleted-text">🚫 {mine ? 'Tame aa message delete karyo' : 'Aa message delete thayo'}</div>
+          <div className="msg-text deleted-text">
+            🚫 {mine ? 'Tame aa message delete karyo' : 'Aa message delete thayo'}
+          </div>
         ) : (
           <>
             {m.forwarded && <div className="forwarded-label">↪ Forwarded</div>}
@@ -105,15 +127,59 @@ function MessageItem({
               </button>
             )}
             <MessageFile message={m} onOpenImage={onOpenImage} />
-            {m.text && <div className="msg-text">{m.text}</div>}
+            {m.text && (
+              <div className="msg-text">
+                <RichText text={m.text} names={mentionNames} meName={me.name} search={search} />
+              </div>
+            )}
+            {/* Link preview: server pachhi thi mokle (title, description, photo) */}
+            {m.link_preview && (
+              <a className="link-preview" href={m.link_preview.url} target="_blank" rel="noopener noreferrer">
+                {m.link_preview.image && (
+                  <img src={m.link_preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                )}
+                <span className="link-preview-body">
+                  <b>{m.link_preview.title}</b>
+                  {m.link_preview.description && <small>{m.link_preview.description}</small>}
+                  <em>{m.link_preview.site}</em>
+                </span>
+              </a>
+            )}
           </>
         )}
 
         <small className="msg-meta">
+          {m.pinned_at && !deleted && (
+            <span className="meta-icon" title="Pinned">
+              <PinIcon />
+            </span>
+          )}
+          {m.starred && !deleted && (
+            <span className="meta-icon star" title="Starred">
+              <StarIcon filled />
+            </span>
+          )}
           {m.edited_at && !deleted && <span className="edited-label">edited</span>}
           {time}
-          {mine && !deleted && ticks}
+          {mine && !deleted && !m.temp && ticks}
+          {m.temp && m.status === 'pending' && (
+            <span className="sending-icon" title="Mokli rahya chhiye...">
+              🕓
+            </span>
+          )}
         </small>
+
+        {m.temp && m.status === 'failed' && (
+          <div className="send-failed">
+            <span>⚠ Mokalyo nahi{m.error ? ` (${m.error})` : ''}</span>
+            <button type="button" onClick={() => onRetry(m)}>
+              Retry
+            </button>
+            <button type="button" className="muted" onClick={() => onDiscard(m)}>
+              Kadho
+            </button>
+          </div>
+        )}
 
         {grouped.length > 0 && (
           <div className="reactions">
@@ -134,7 +200,7 @@ function MessageItem({
       </div>
 
       {/* Mouse lavo tyare dekhata buttons */}
-      {!deleted && (
+      {!deleted && !m.temp && (
         <div className={'msg-actions' + (menu ? ' open' : '') + (openUp ? ' up' : '')}>
           <button
             type="button"
@@ -194,6 +260,23 @@ function MessageItem({
               <button type="button" onClick={run(onForward)}>
                 <ForwardIcon /> Forward
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenu(null);
+                  onPin(m, !m.pinned_at);
+                }}
+              >
+                <PinIcon /> {m.pinned_at ? 'Unpin' : 'Pin'}
+              </button>
+              <button type="button" onClick={run(onStar)}>
+                <StarIcon filled={m.starred} /> {m.starred ? 'Unstar' : 'Star'}
+              </button>
+              {mine && (
+                <button type="button" onClick={run(onInfo)}>
+                  <InfoIcon /> Message info
+                </button>
+              )}
               <div className="msg-menu-sep" />
               <button type="button" className="danger" onClick={run(onDelete)}>
                 <TrashIcon /> Delete

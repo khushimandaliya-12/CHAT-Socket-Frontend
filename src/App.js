@@ -37,9 +37,21 @@ function App() {
     };
     socket.on('disconnect', onDisconnect);
 
-    // Tab par pacha aavo tyare connection na hoy to fari jodo (sleep / net gayu hoy to)
+    // Tab par pacha aavo tyare connection tapaso (sleep / net gayu hoy to):
+    //   jodayelu j nathi -> jodo
+    //   "jodayelu" dekhay pan server javab na aape (mrut connection) -> todi ne fari jodo
     const ensureConnected = () => {
-      if (!document.hidden && !socket.connected) socket.connect();
+      if (document.hidden) return;
+      if (!socket.connected) {
+        socket.connect();
+        return;
+      }
+      socket.timeout(4000).emit('health', (err) => {
+        if (err) {
+          socket.disconnect();
+          socket.connect();
+        }
+      });
     };
     document.addEventListener('visibilitychange', ensureConnected);
     window.addEventListener('focus', ensureConnected);

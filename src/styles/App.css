@@ -315,3 +315,150 @@ button { cursor: pointer; border: none; }
 /* ---------- Connection tutyu hoy tyare patti ---------- */
 .conn-bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #fff4ce; color: #7a5b00; font-size: 12.5px; }
 .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #f0a500; animation: blink 1s infinite; }
+
+/* ======================================================================
+   Profile, avatar photo, sidebar menu, archive, mute
+   ====================================================================== */
+.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.avatar.xl { width: 120px; height: 120px; font-size: 44px; }
+.avatar.clickable { cursor: pointer; }
+.sidebar { position: relative; }
+.me-btn { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; background: none !important; color: #111b21 !important; border-radius: 20px; }
+.me-btn:hover { background: #e4e8ea !important; }
+.icon-only { width: 32px; height: 32px; border-radius: 50%; font-size: 18px; color: #54656f !important; }
+.icon-only:hover { background: #e4e8ea !important; }
+.menu-wrap { position: relative; }
+.side-menu { top: calc(100% + 4px); right: 0; z-index: 30; }
+.archived-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 20px; background: none; color: #008069; font-size: 14px; font-weight: 600; border-bottom: 1px solid #f0f2f5; text-align: left; }
+.archived-row span:first-of-type { color: #667781; font-weight: 400; }
+.archived-row .badge { margin-left: auto; }
+.archived-row.back { color: #54656f; }
+.archived-row:hover { background: #f5f6f6; }
+.muted-icon { font-size: 12px; opacity: .7; }
+.badge.muted-badge { background: #aebac1; }
+
+/* ---------- Info panels (contact / group) ---------- */
+.media-body.no-pad { padding: 0; }
+.padded { padding: 8px 12px; }
+.group-info-top .row-actions { display: flex; gap: 12px; }
+.group-name { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; }
+.link-btn { background: none; color: #00a884; font-size: 13px; font-weight: 600; }
+.link-btn.muted { color: #8696a0; }
+.rename-form { display: flex; gap: 6px; }
+.rename-form input { padding: 6px 10px; border: 1px solid #00a884; border-radius: 6px; outline: none; font-size: 14px; }
+.about-text { margin: 0 4px 12px; color: #3b4a54; font-size: 14px; }
+.settings-list { display: flex; flex-direction: column; border-bottom: 8px solid #f0f2f5; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 6px; font-size: 14px; color: #3b4a54; cursor: pointer; }
+.setting-row input { width: 18px; height: 18px; accent-color: #00a884; cursor: pointer; }
+.add-member-btn { display: block; width: 100%; margin-bottom: 6px; padding: 10px; background: #e7fce3; color: #008069; border-radius: 8px; font-weight: 600; text-align: left; }
+.member-menu-wrap { position: relative; }
+.member-more { width: 28px; height: 28px; border-radius: 50%; background: none; color: #54656f; font-size: 16px; }
+.member-more:hover { background: #f0f2f5; }
+.member-menu { top: calc(100% + 4px); right: 0; z-index: 20; }
+.panel-title.muted { color: #8696a0; }
+.info-list { display: flex; flex-direction: column; gap: 4px; }
+.info-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; font-size: 14px; }
+.info-row b { flex: 1; }
+.info-row small, .info-time { color: #667781; font-size: 12px; }
+.profile-photo { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.profile-photo-actions { display: flex; gap: 8px; }
+
+/* ---------- Starred panel (sidebar upar) ---------- */
+.side-overlay { position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column; background: #fff; animation: slide-in .2s ease-out; }
+@keyframes slide-in { from { transform: translateX(-20px); opacity: 0; } to { transform: none; opacity: 1; } }
+.starred-row { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 10px 8px; background: none; border-bottom: 1px solid #f0f2f5; text-align: left; }
+.starred-row:hover { background: #f5f6f6; }
+.starred-top { display: flex; gap: 6px; font-size: 13px; }
+.starred-top span { flex: 1; color: #667781; }
+.starred-top small { color: #8696a0; }
+.starred-text { padding: 6px 10px; background: #d9fdd3; border-radius: 8px; font-size: 13.5px; color: #111b21; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.empty-star { display: flex; align-items: center; gap: 6px; }
+
+/* ---------- Chat search + pinned ---------- */
+.media-btn.icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; color: #54656f; }
+.media-btn.icon.on, .media-btn.icon:hover { background: #e4e8ea; }
+.chat-search { display: flex; align-items: center; gap: 6px; padding: 6px 16px; background: #fff; border-bottom: 1px solid #e9edef; color: #54656f; }
+.chat-search input { flex: 1; padding: 7px 10px; border: none; outline: none; background: #f0f2f5; border-radius: 8px; font-size: 14px; }
+.chat-search-count { min-width: 80px; color: #667781; font-size: 12px; text-align: right; }
+.chat-search button { width: 30px; height: 30px; border-radius: 50%; background: none; color: #54656f; }
+.chat-search button:hover:not(:disabled) { background: #f0f2f5; }
+.chat-search button:disabled { opacity: .35; }
+mark { background: #ffe066; color: inherit; border-radius: 2px; }
+.pinned-bar { display: flex; align-items: center; background: #fff; border-bottom: 1px solid #e9edef; }
+.pinned-main { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 16px; background: none; text-align: left; }
+.pinned-icon { color: #00a884; display: inline-flex; }
+.pinned-text { display: flex; flex-direction: column; min-width: 0; border-left: 3px solid #00a884; padding-left: 8px; }
+.pinned-text b { color: #00a884; font-size: 12px; }
+.pinned-text span { color: #54656f; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pinned-close { width: 32px; height: 32px; margin-right: 10px; border-radius: 50%; background: none; color: #8696a0; }
+.pinned-close:hover { background: #f0f2f5; }
+
+/* ---------- Message andar: link, mention, preview, pin/star nishan ---------- */
+.msg-link { color: #027eb5; text-decoration: underline; word-break: break-all; }
+.mention { color: #027eb5; font-weight: 600; }
+.mention.me { background: rgba(2, 126, 181, .12); border-radius: 4px; padding: 0 2px; }
+.meta-icon { display: inline-flex; color: #8696a0; }
+.meta-icon svg { width: 12px; height: 12px; }
+.meta-icon.star { color: #f5b301; }
+.link-preview { display: flex; flex-direction: column; max-width: 300px; margin-top: 6px; background: rgba(0, 0, 0, .05); border-radius: 8px; overflow: hidden; color: inherit; text-decoration: none; }
+.link-preview img { width: 100%; max-height: 160px; object-fit: cover; }
+.link-preview-body { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-left: 3px solid #00a884; }
+.link-preview-body b { font-size: 13px; }
+.link-preview-body small { color: #54656f; font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.link-preview-body em { color: #8696a0; font-size: 11px; font-style: normal; }
+
+/* ---------- @mention list + block bar ---------- */
+.mention-list { position: absolute; bottom: calc(100% - 4px); left: 16px; z-index: 20; display: flex; flex-direction: column; min-width: 220px; padding: 6px 0; background: #fff; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .16); }
+.mention-list button { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: none; font-size: 14px; text-align: left; color: #111b21; }
+.mention-list button.on, .mention-list button:hover { background: #f0f2f5; }
+.blocked-bar { padding: 16px; background: #f0f2f5; color: #54656f; font-size: 14px; text-align: center; }
+.blocked-bar button { background: none; color: #00a884; font-weight: 700; }
+
+/* ======================================================================
+   DARK MODE (body.dark) - mukhya rang badlo
+   ====================================================================== */
+body.dark { background: #0b141a; color: #e9edef; }
+body.dark .chat-app, body.dark .sidebar, body.dark .chat-list, body.dark .side-overlay, body.dark .media-panel,
+body.dark .modal, body.dark .msg-menu, body.dark .react-picker, body.dark .emoji-picker, body.dark .mention-list,
+body.dark .chat-search, body.dark .pinned-bar { background: #111b21; color: #e9edef; border-color: #222d34; }
+body.dark .sidebar-head, body.dark .chat-head, body.dark .media-head, body.dark .composer-wrap,
+body.dark .chat-filters { background: #202c33; border-color: #222d34; }
+body.dark .sidebar { border-right-color: #222d34; }
+body.dark .chat { background: #0b141a; }
+body.dark .bubble.theirs, body.dark .typing-bubble { background: #202c33; color: #e9edef; }
+body.dark .bubble.mine { background: #005c4b; color: #e9edef; }
+body.dark .bubble.deleted { background: #1a2329 !important; }
+body.dark .user { border-bottom-color: #222d34; }
+body.dark .user:hover, body.dark .user.active, body.dark .archived-row:hover, body.dark .starred-row:hover,
+body.dark .member-row:hover, body.dark .msg-menu button:hover, body.dark .media-row:hover { background: #2a3942; }
+body.dark .user-name, body.dark .me-btn, body.dark .toast-text b, body.dark .mention-list button, body.dark .starred-text { color: #e9edef !important; }
+body.dark .user-preview, body.dark .user-time, body.dark .hint, body.dark .bubble small, body.dark .status,
+body.dark .msg-menu button, body.dark .about-text, body.dark .setting-row, body.dark .field { color: #aebac1; }
+body.dark .composer, body.dark .chat-search input, body.dark .field input, body.dark .emoji-search,
+body.dark .rename-form input { background: #2a3942; border-color: #2a3942; color: #e9edef; }
+body.dark .composer-input { color: #e9edef; }
+body.dark .chat-filters button { background: #2a3942; color: #aebac1; }
+body.dark .chat-filters button.active { background: #0a332c; color: #00a884; }
+body.dark .msg-actions { background: #233138; border-color: #2a3942; }
+body.dark .msg-actions > button, body.dark .composer-icon, body.dark .icon-only, body.dark .media-btn.icon { color: #aebac1 !important; }
+body.dark .msg-actions > button:hover, body.dark .composer-icon:hover:not(:disabled) { background: #2a3942; }
+body.dark .reply-quote, body.dark .msg-file, body.dark .link-preview { background: rgba(255, 255, 255, .06); }
+body.dark .reply-quote span, body.dark .link-preview-body small { color: #aebac1; }
+body.dark .reaction-chip { background: #233138; border-color: #2a3942; }
+body.dark .compose-banner, body.dark .attach-item, body.dark .attach-tray, body.dark .file-preview { background: #2a3942; color: #e9edef; }
+body.dark .settings-list, body.dark .group-info-top, body.dark .msg-menu-sep { border-color: #222d34; }
+body.dark .starred-text { background: #005c4b; }
+body.dark .pick-row:hover, body.dark .pick-row.on { background: #2a3942; }
+body.dark .pick-list { border-color: #2a3942; }
+body.dark .forward-preview, body.dark .blocked-bar { background: #202c33; color: #aebac1; }
+body.dark .btn-ghost { color: #aebac1; }
+body.dark .btn-ghost:hover { background: #2a3942; }
+body.dark .empty { color: #8696a0; }
+body.dark .avatar.group { background: #3b4a54; }
+body.dark .me-btn:hover, body.dark .icon-only:hover, body.dark .media-btn.icon.on { background: #2a3942 !important; }
+
+/* ---------- Mokli rahya chhiye (🕓) / Mokalyo nahi (⚠ Retry) ---------- */
+.sending-icon { font-size: 10px; opacity: .7; }
+.send-failed { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: #d93025; font-size: 12px; }
+.send-failed button { padding: 2px 8px; background: #fff; border: 1px solid #f3b8b3; border-radius: 10px; color: #d93025; font-size: 12px; font-weight: 600; }
+.send-failed button.muted { border-color: #e9edef; color: #667781; }

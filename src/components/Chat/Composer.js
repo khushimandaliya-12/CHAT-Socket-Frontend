@@ -19,8 +19,61 @@ function Composer({
   banner, // box ni upar patti (reply / edit), na hoy to null
   editing, // message edit thay che? (to file/mic buttons nahi)
   onEscape, // Esc dabave tyare (reply/edit radd)
+  mentionUsers, // group ma: [{ id, name }] -> "@" lakho etle list
+  disabled, // block hoy tyare (lakhi na shakay)
 }) {
   const [showEmoji, setShowEmoji] = useState(false);
+  // @mention: cursor pehla "@lakhan" hoy to e lakhan (null = list bandh)
+  const [mention, setMention] = useState(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const mentionList =
+    mention !== null && mentionUsers?.length
+      ? mentionUsers.filter((u) => u.name.toLowerCase().startsWith(mention.toLowerCase())).slice(0, 6)
+      : [];
+
+  // Text badlay tyare: cursor pehla "@..." che? to mention list kholo
+  const changeText = (value, caret) => {
+    onTextChange(value);
+    if (!mentionUsers?.length) return;
+    const match = value.slice(0, caret).match(/(^|\s)@([\p{L}\p{N}_]*)$/u);
+    setMention(match ? match[2] : null);
+    setMentionIndex(0);
+  };
+
+  // Pasand karelu naam "@naam " tarike muko
+  const pickMention = (user) => {
+    const input = inputRef.current;
+    const caret = input?.selectionStart ?? text.length;
+    const before = text.slice(0, caret).replace(/@([\p{L}\p{N}_]*)$/u, `@${user.name} `);
+    const next = before + text.slice(caret);
+    onTextChange(next);
+    setMention(null);
+    requestAnimationFrame(() => {
+      input?.focus();
+      input?.setSelectionRange(before.length, before.length);
+    });
+  };
+
+  const onKeyDown = (e) => {
+    if (mentionList.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const dir = e.key === 'ArrowDown' ? 1 : -1;
+        setMentionIndex((i) => (i + dir + mentionList.length) % mentionList.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        pickMention(mentionList[mentionIndex]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        setMention(null);
+        return;
+      }
+    }
+    if (e.key === 'Escape') onEscape?.();
+  };
   const inputRef = useRef(null);
   const fileRef = useRef(null);
   const mediaRef = useRef(null);
@@ -70,6 +123,22 @@ function Composer({
   return (
     <form className="composer-wrap" onSubmit={onSubmit}>
       {banner}
+      {mentionList.length > 0 && (
+        <div className="mention-list">
+          {mentionList.map((u, i) => (
+            <button
+              key={u.id}
+              type="button"
+              className={i === mentionIndex ? 'on' : ''}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pickMention(u)}
+            >
+              <span className="avatar sm">{u.name[0].toUpperCase()}</span>
+              {u.name}
+            </button>
+          ))}
+        </div>
+      )}
       {showEmoji && <EmojiPicker onPick={addEmoji} onClose={() => setShowEmoji(false)} />}
 
       {/* chhupa file input: 📎 = koi pan file, 🖼️ = fakt photo/video */}
@@ -81,9 +150,10 @@ function Composer({
           ref={inputRef}
           className="composer-input"
           value={text}
-          onChange={(e) => onTextChange(e.target.value)}
+          onChange={(e) => changeText(e.target.value, e.target.selectionStart)}
           onPaste={onPaste}
-          onKeyDown={(e) => e.key === 'Escape' && onEscape?.()}
+          onKeyDown={onKeyDown}
+          disabled={disabled}
           placeholder={editing ? 'Message sudharo...' : hasFiles ? 'Caption lakho (optional)...' : 'Message lakho...'}
         />
         <button

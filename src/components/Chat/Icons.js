@@ -90,3 +90,31 @@ export const ForwardIcon = () => (
     <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H11" />
   </svg>
 );
+
+export const PinIcon = () => (
+  <svg {...base}>
+    <path d="M9 4h6l-1 6 4 3v2H6v-2l4-3-1-6z" />
+    <line x1="12" y1="15" x2="12" y2="21" />
+  </svg>
+);
+
+export const StarIcon = ({ filled }) => (
+  <svg {...base} fill={filled ? 'currentColor' : 'none'}>
+    <path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3z" />
+  </svg>
+);
+
+export const InfoIcon = () => (
+  <svg {...base}>
+    <circle cx="12" cy="12" r="9" />
+    <line x1="12" y1="11" x2="12" y2="16" />
+    <line x1="12" y1="8" x2="12.01" y2="8" />
+  </svg>
+);
+
+export const SearchIcon = () => (
+  <svg {...base}>
+    <circle cx="11" cy="11" r="7" />
+    <line x1="21" y1="21" x2="16.5" y2="16.5" />
+  </svg>
+);
