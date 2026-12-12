@@ -150,6 +150,7 @@ function Composer({
         <input
           ref={inputRef}
           className="composer-input"
+          maxLength={5000} // backend ni MAX_TEXT jetlu j
           value={text}
           onChange={(e) => changeText(e.target.value, e.target.selectionStart)}
           onPaste={onPaste}

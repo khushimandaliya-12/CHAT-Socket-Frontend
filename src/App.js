@@ -67,7 +67,7 @@ function App() {
     };
   }, [session]);
 
-  return session ? <Chat me={session.user} onLogout={logout} /> : <Login onLogin={login} />;
+  return session ? <Chat me={session.user} onLogout={logout} onSession={login} /> : <Login onLogin={login} />;
 }
 
 export default App;

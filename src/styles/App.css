@@ -1202,3 +1202,12 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 .call-row-actions svg { width: 18px; height: 18px; }
 .call-empty { text-align: center; padding: 30px 16px !important; }
 body .sidebar .calls-btn { font-size: 16px; }
+
+/* ---------- Security popup ---------- */
+.security-modal { width: 400px; max-height: 92dvh; overflow-y: auto; }
+.security-form { display: flex; flex-direction: column; gap: 10px; }
+.security-form .btn-primary { align-self: flex-start; }
+.security-divider { height: 1px; margin: 4px 0; background: var(--border); }
+.security-note { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.security-done { margin: 0; color: #16a34a; font-size: 13px; font-weight: 700; }
+@media (max-width: 700px) { .security-modal { width: calc(100% - 24px); } }

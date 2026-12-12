@@ -27,6 +27,7 @@ import useCall from '../../hooks/useCall';
 import useGroupCall from '../../hooks/useGroupCall';
 import GroupCallScreen from '../../components/Chat/GroupCallScreen';
 import CallHistoryPanel from '../../components/Chat/CallHistoryPanel';
+import SecurityModal from '../../components/Chat/SecurityModal';
 import CallScreen from '../../components/Chat/CallScreen';
 import { PhoneIcon, VideoIcon } from '../../components/Chat/Icons';
 
@@ -59,7 +60,7 @@ const DEFAULT_THEME = 'midnight';
 const NAME_COLORS = ['#e17076', '#7bc862', '#65aadd', '#a695e7', '#ee7aae', '#6ec9cb', '#faa774', '#3ba55c'];
 const nameColor = (id) => NAME_COLORS[id % NAME_COLORS.length];
 
-function Chat({ me, onLogout }) {
+function Chat({ me, onLogout, onSession }) {
   const [users, setUsers] = useState([]);
   const [groups, setGroups] = useState([]);
   // selected = khuli chat: { type: 'user' | 'group', id, key, name, ... }
@@ -83,6 +84,7 @@ function Chat({ me, onLogout }) {
   const [showProfile, setShowProfile] = useState(false);
   const [showStarred, setShowStarred] = useState(false);
   const [showCalls, setShowCalls] = useState(false); // call history ni yaadi
+  const [showSecurity, setShowSecurity] = useState(false); // password badlo / badhe thi logout
   const [showArchived, setShowArchived] = useState(false); // archived chat ni list
   const [menuOpen, setMenuOpen] = useState(false); // sidebar upar "⋮" menu
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
@@ -1219,6 +1221,15 @@ function Chat({ me, onLogout }) {
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
+                      setShowSecurity(true);
+                    }}
+                  >
+                    🔒 Security
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
                       setShowArchived(true);
                     }}
                   >
@@ -1643,6 +1654,7 @@ function Chat({ me, onLogout }) {
       {showProfile && (
         <ProfileModal profile={profile || me} onClose={() => setShowProfile(false)} onSaved={setProfile} />
       )}
+      {showSecurity && <SecurityModal onClose={() => setShowSecurity(false)} onSession={onSession} />}
       {lightboxIndex !== null && images[lightboxIndex] && (
         <Lightbox
           images={images}

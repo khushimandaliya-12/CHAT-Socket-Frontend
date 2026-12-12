@@ -173,6 +173,8 @@ export default function useGroupCall({ onError, busy }) {
 
     const onSignal = async ({ from, data }) => {
       if (!data?.group_id || !inThisCall(data.group_id)) return;
+      // SURAKSHA: fakt call ma aavela (server e "peer-joined" kahelu) vyakti no offer j lo
+      if (!peersRef.current[from] && !pcs.current.has(from)) return;
       try {
         if (data.type === 'offer') {
           // navo aavnar e offer mokalyu -> enaa mate connection banavo ane answer aapo
