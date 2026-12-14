@@ -194,6 +194,11 @@ function MessageItem({
             </span>
           )}
           {m.edited_at && !deleted && <span className="edited-label">edited</span>}
+          {m.expires_at && !deleted && (
+            <span className="meta-icon" title={`Disappears on ${new Date(m.expires_at).toLocaleString()}`}>
+              ⏳
+            </span>
+          )}
           {time}
           {mine && !deleted && !m.temp && ticks}
           {m.temp && m.status === 'pending' && (

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { apiFetch, apiUpload } from '../../services/api';
 import Avatar from './Avatar';
 import MemberPickerModal from './MemberPickerModal';
+import { timerLabel } from '../../utils/disappearing';
 
 // Group ni mahiti (jamni baju): photo, naam, members, mute/archive, ane chhodo.
 // Admin hoy to: photo / naam badlo, member umero / kadho, admin banavo.
@@ -16,6 +17,7 @@ function GroupInfoPanel({
   onToggleMute,
   onToggleArchive,
   onClearChat,
+  onDisappearing,
   onError,
 }) {
   const [editingName, setEditingName] = useState(false);
@@ -51,10 +53,6 @@ function GroupInfoPanel({
   const setRole = (m, role) => {
     setMemberMenu(null);
     call(() => apiFetch(`/groups/${group.id}/members/${m.id}`, { method: 'PATCH', body: { role } }));
-  };
-
-  const leave = () => {
-    if (window.confirm(`Exit "${group.name}" group?`)) onLeave();
   };
 
   const notMembers = allUsers.filter((u) => !members.some((m) => m.id === u.id));
@@ -134,6 +132,10 @@ function GroupInfoPanel({
             <span>🗄️ Archive chat</span>
             <input type="checkbox" checked={Boolean(group.archived)} onChange={onToggleArchive} />
           </label>
+          <button type="button" className="setting-row setting-action" onClick={onDisappearing}>
+            <span>⏳ Disappearing messages</span>
+            <small>{timerLabel(group.disappear_seconds)}</small>
+          </button>
           <button type="button" className="setting-row setting-action danger" onClick={onClearChat}>
             <span>🧹 Clear chat</span>
           </button>
@@ -183,7 +185,7 @@ function GroupInfoPanel({
         </div>
       </div>
 
-      <button type="button" className="leave-btn" onClick={leave}>
+      <button type="button" className="leave-btn" onClick={onLeave}>
         Exit group
       </button>
 

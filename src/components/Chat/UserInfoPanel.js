@@ -1,16 +1,19 @@
 import Avatar from './Avatar';
+import { timerLabel } from '../../utils/disappearing';
 
 // Private chat ma samne vala ni mahiti: photo, about, ane Mute / Archive / Block
-function UserInfoPanel({ user, online, lastSeen, onClose, onToggleMute, onToggleArchive, onToggleBlock, onClearChat }) {
-  const block = () => {
-    if (
-      user.blocked ||
-      window.confirm(`Block ${user.name}? You won't be able to message each other.`)
-    ) {
-      onToggleBlock();
-    }
-  };
-
+// (Block no confirm Chat.js na toggleBlock ma j che, etle ⋮ menu ane aa panel banne sarkha chale.)
+function UserInfoPanel({
+  user,
+  online,
+  lastSeen,
+  onClose,
+  onToggleMute,
+  onToggleArchive,
+  onToggleBlock,
+  onClearChat,
+  onDisappearing,
+}) {
   return (
     <aside className="media-panel">
       <div className="media-head">
@@ -39,13 +42,17 @@ function UserInfoPanel({ user, online, lastSeen, onClose, onToggleMute, onToggle
             <span>🗄️ Archive chat</span>
             <input type="checkbox" checked={Boolean(user.archived)} onChange={onToggleArchive} />
           </label>
+          <button type="button" className="setting-row setting-action" onClick={onDisappearing}>
+            <span>⏳ Disappearing messages</span>
+            <small>{timerLabel(user.disappear_seconds)}</small>
+          </button>
           <button type="button" className="setting-row setting-action danger" onClick={onClearChat}>
             <span>🧹 Clear chat</span>
           </button>
         </div>
       </div>
 
-      <button type="button" className="leave-btn" onClick={block}>
+      <button type="button" className="leave-btn" onClick={onToggleBlock}>
         {user.blocked ? `Unblock ${user.name}` : `Block ${user.name}`}
       </button>
     </aside>

@@ -22,6 +22,11 @@ import MessageInfoModal from '../../components/Chat/MessageInfoModal';
 import StarredPanel from '../../components/Chat/StarredPanel';
 import ProfileModal from '../../components/Chat/ProfileModal';
 import UserInfoPanel from '../../components/Chat/UserInfoPanel';
+import ChatMenu from '../../components/Chat/ChatMenu';
+import ChatThemeModal from '../../components/Chat/ChatThemeModal';
+import DisappearingModal from '../../components/Chat/DisappearingModal';
+import { timerLabel } from '../../utils/disappearing';
+import { loadWallpapers, saveWallpapers } from '../../utils/wallpaper';
 import { SearchIcon, BackIcon } from '../../components/Chat/Icons';
 import { mediaKindOf, mediaLabel } from '../../utils/media';
 import useCall from '../../hooks/useCall';
@@ -90,6 +95,9 @@ function Chat({ me, onLogout, onSession }) {
   const [menuOpen, setMenuOpen] = useState(false); // sidebar upar "⋮" menu
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
   const [colorTheme, setColorTheme] = useState(() => localStorage.getItem('colorTheme') || DEFAULT_THEME);
+  const [wallpapers, setWallpapers] = useState(loadWallpapers); // dar chat no wallpaper { chatKey: key }
+  const [showChatTheme, setShowChatTheme] = useState(false);
+  const [showDisappearing, setShowDisappearing] = useState(false); // disappearing messages timer popup
   // ---------- Chat ma search ----------
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -446,6 +454,24 @@ function Chat({ me, onLogout, onSession }) {
     socket.on('chat_cleared', onChatCleared);
     socket.on('message_hidden', onHidden);
 
+    // Disappearing: koi e (me ke samne vala e) chat no timer badlyo
+    const onDisappearingChanged = ({ type, id, seconds }) => patchChat({ type, id }, { disappear_seconds: seconds });
+    socket.on('disappearing_changed', onDisappearingChanged);
+    // Samay puro thayela message server e bhunsya -> list mathi kadho, reply quote ma "deleted"
+    const onExpired = ({ ids }) => {
+      const gone = new Set(ids);
+      setMessages((old) =>
+        old
+          .filter((m) => !gone.has(m.id))
+          .map((m) => (m.reply_to && gone.has(m.reply_to.id) ? { ...m, reply_to: null } : m)),
+      );
+      // Sidebar no chhello message gayo hoy to list fari lavo (have pachhi no chhello dekhay)
+      const hit = (list) => list.some((c) => gone.has(c.last_message?.id));
+      if (hit(usersRef.current)) loadUsers();
+      if (hit(groupsRef.current)) loadGroups();
+    };
+    socket.on('messages_expired', onExpired);
+
     loadUsers();
     loadGroups();
     apiFetch('/users/me').then(setProfile).catch(handleError);
@@ -471,6 +497,8 @@ function Chat({ me, onLogout, onSession }) {
       socket.off('message_updated', onUpdated);
       socket.off('message_hidden', onHidden);
       socket.off('chat_cleared', onChatCleared);
+      socket.off('disappearing_changed', onDisappearingChanged);
+      socket.off('messages_expired', onExpired);
       socket.off('reaction_added', onReaction);
       socket.off('message_error', onMessageError);
     };
@@ -488,6 +516,16 @@ function Chat({ me, onLogout, onSession }) {
     THEMES.forEach((t) => document.body.classList.toggle(`theme-${t.key}`, t.key === colorTheme));
     localStorage.setItem('colorTheme', colorTheme);
   }, [colorTheme]);
+
+  // ---------- Chat theme (khuli chat no wallpaper, browser ma yaad rahe) ----------
+  const setChatWallpaper = (key, wallpaper) =>
+    setWallpapers((old) => {
+      const next = { ...old };
+      if (wallpaper === 'default') delete next[key];
+      else next[key] = wallpaper;
+      saveWallpapers(next);
+      return next;
+    });
 
   // Starred mathi chat kholi hoy to message aavya pachhi e message par jao
   useEffect(() => {
@@ -554,6 +592,8 @@ function Chat({ me, onLogout, onSession }) {
       setLightboxIndex(null);
       setShowMedia(false);
       setShowInfo(false);
+      setShowChatTheme(false);
+      setShowDisappearing(false);
       setReplyTo(null);
       setEditing(null);
       setSearchOpen(false);
@@ -948,7 +988,23 @@ function Chat({ me, onLogout, onSession }) {
     }
   };
 
+  // Disappearing messages timer (aakhi chat mate). Popup ne kahe ke save thayu ke nahi.
+  const setDisappearing = async (chat, seconds) => {
+    try {
+      const { disappear_seconds } = await apiFetch(`/chats/${chat.type}/${chat.id}/disappearing`, {
+        method: 'PUT',
+        body: { seconds },
+      });
+      patchChat(chat, { disappear_seconds });
+      return true;
+    } catch (err) {
+      setFileError(err.message);
+      return false;
+    }
+  };
+
   const toggleBlock = async (user) => {
+    if (!user.blocked && !window.confirm(`Block ${user.name}? You won't be able to message each other.`)) return;
     try {
       const { blocked } = await apiFetch(`/users/${user.id}/block`, { method: user.blocked ? 'DELETE' : 'POST' });
       patchChat({ ...user, type: 'user' }, { blocked });
@@ -994,6 +1050,7 @@ function Chat({ me, onLogout, onSession }) {
   };
 
   const leaveGroup = async () => {
+    if (!window.confirm(`Exit "${selected.name}" group?`)) return;
     try {
       await apiFetch(`/groups/${selected.id}/leave`, { method: 'POST' });
       setSelected(null);
@@ -1343,7 +1400,9 @@ function Chat({ me, onLogout, onSession }) {
       </aside>
 
       {/* Jamni baju: chat */}
-      <main className="chat" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+      <main
+        className={'chat' + (selected && wallpapers[selected.key] ? ` wall-${wallpapers[selected.key]}` : '')}
+        onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
         {!selected ? (
           <div className="empty">Select a user or group on the left to start chatting</div>
         ) : (
@@ -1371,6 +1430,11 @@ function Chat({ me, onLogout, onSession }) {
               >
                 <b>
                   {active.name} {active.muted && <span className="muted-icon">🔕</span>}
+                  {active.disappear_seconds > 0 && (
+                    <span className="muted-icon" title={`Disappearing messages: ${timerLabel(active.disappear_seconds)}`}>
+                      ⏳
+                    </span>
+                  )}
                 </b>
                 {isTypingHere ? (
                   <small className="status typing">{isGroup ? groupTypingText(typersHere) : 'typing...'}</small>
@@ -1459,6 +1523,27 @@ function Chat({ me, onLogout, onSession }) {
                 >
                   📁
                 </button>
+                <ChatMenu
+                  chat={active}
+                  isGroup={isGroup}
+                  onInfo={() => {
+                    setShowMedia(false);
+                    setShowInfo(true);
+                  }}
+                  onSearch={() => setSearchOpen(true)}
+                  onMedia={() => {
+                    setShowInfo(false);
+                    setShowMedia(true);
+                  }}
+                  onSelect={() => setSelectedIds(new Set())}
+                  onToggleMute={() => updateSettings(active, { muted: !active.muted })}
+                  onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
+                  onTheme={() => setShowChatTheme(true)}
+                  onDisappearing={() => setShowDisappearing(true)}
+                  onClearChat={() => clearChat(active)}
+                  onToggleBlock={() => toggleBlock(active)}
+                  onLeaveGroup={leaveGroup}
+                />
               </div>
             </div>
 
@@ -1477,6 +1562,11 @@ function Chat({ me, onLogout, onSession }) {
               />
             )}
             <PinnedBar pinned={pinnedMessages} onJump={jumpTo} onUnpin={(m) => pinMessage(m, false)} />
+            {active.disappear_seconds > 0 && (
+              <button type="button" className="disappear-bar" onClick={() => setShowDisappearing(true)}>
+                ⏳ New messages disappear after {timerLabel(active.disappear_seconds)}. Tap to change.
+              </button>
+            )}
 
             {selectedIds && (
               <div className="select-bar" role="toolbar" aria-label="Selected messages">
@@ -1639,6 +1729,7 @@ function Chat({ me, onLogout, onSession }) {
           onToggleMute={() => updateSettings(active, { muted: !active.muted })}
           onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
           onClearChat={() => clearChat(active)}
+          onDisappearing={() => setShowDisappearing(true)}
           onError={setFileError}
         />
       )}
@@ -1652,12 +1743,30 @@ function Chat({ me, onLogout, onSession }) {
           onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
           onToggleBlock={() => toggleBlock(active)}
           onClearChat={() => clearChat(active)}
+          onDisappearing={() => setShowDisappearing(true)}
         />
       )}
       {/* Call ni screen (aavto / jato / chalu) + nano sandesh */}
       <GroupCallScreen g={groupCallApi} me={me} users={users} />
       <CallScreen c={callApi} peer={callApi.call ? users.find((u) => u.id === callApi.call.peerId) : null} />
       {callNotice && <div className="call-notice">📞 {callNotice}</div>}
+      {selected && showChatTheme && (
+        <ChatThemeModal
+          chatName={active.name}
+          value={wallpapers[selected.key] || 'default'}
+          onChange={(w) => setChatWallpaper(selected.key, w)}
+          onClose={() => setShowChatTheme(false)}
+        />
+      )}
+      {selected && showDisappearing && (
+        <DisappearingModal
+          chatName={active.name}
+          isGroup={isGroup}
+          value={active.disappear_seconds || 0}
+          onSave={(seconds) => setDisappearing(active, seconds)}
+          onClose={() => setShowDisappearing(false)}
+        />
+      )}
       {infoMsg && <MessageInfoModal message={infoMsg} onClose={() => setInfoMsg(null)} />}
       {showProfile && (
         <ProfileModal profile={profile || me} onClose={() => setShowProfile(false)} onSaved={setProfile} />
