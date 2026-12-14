@@ -5,10 +5,13 @@
 const trimSlash = (url) => url.replace(/\/+$/, '');
 
 // ---------- API / Backend Server ----------
-export const API_URL = trimSlash(process.env.REACT_APP_DEV_URL || 'http://localhost:5000');
+// REACT_APP_DEV_URL khali hoy to "same origin": React je address par khule e j backend.
+// Live (build) ma aam j: backend j React serve kare, etle tunnel no link badlay to pan kai badalvanu nahi.
+export const API_URL = trimSlash(process.env.REACT_APP_DEV_URL || '');
 
 // ---------- Socket.IO ----------
-export const SOCKET_URL = trimSlash(process.env.REACT_APP_SOCKET_URL || API_URL);
+// Khali = page nu potanu address (socket.io pote samje)
+export const SOCKET_URL = trimSlash(process.env.REACT_APP_SOCKET_URL || API_URL) || undefined;
 
 // ---------- Storage ----------
 export const SESSION_KEY = process.env.REACT_APP_SESSION_KEY || 'session';
