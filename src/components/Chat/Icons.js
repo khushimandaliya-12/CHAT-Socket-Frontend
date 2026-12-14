@@ -163,3 +163,10 @@ export const HangUpIcon = () => (
     <line x1="22" y1="2" x2="2" y2="22" />
   </svg>
 );
+
+export const SelectIcon = () => (
+  <svg {...base}>
+    <rect x="3" y="3" width="18" height="18" rx="4" />
+    <path d="M8 12l3 3 5-6" />
+  </svg>
+);

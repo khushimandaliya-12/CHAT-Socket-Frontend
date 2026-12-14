@@ -1211,3 +1211,25 @@ body .sidebar .calls-btn { font-size: 16px; }
 .security-note { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
 .security-done { margin: 0; color: #16a34a; font-size: 13px; font-weight: 700; }
 @media (max-width: 700px) { .security-modal { width: calc(100% - 24px); } }
+
+/* ---------- Clear chat (info panel) ---------- */
+.setting-action { width: 100%; background: none; border: none; text-align: left; }
+.setting-action.danger { color: #d93025; }
+.setting-action:hover { background: rgba(217, 48, 37, .06); }
+
+/* ---------- Ghana message pasand (Select) ---------- */
+.select-bar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: #fff; border-bottom: 1px solid #e9edef; font-size: 14px; animation: pop-in .15s ease-out; }
+.select-bar b { flex: 1; color: #111b21; }
+.select-close { width: 32px; height: 32px; border-radius: 50%; background: none; color: #54656f; }
+.select-close:hover { background: #f0f2f5; }
+.select-delete { padding: 6px 14px; background: #fdecea; color: #d93025; border-radius: 16px; font-weight: 600; }
+.select-delete:hover:not(:disabled) { background: #fbd9d5; }
+.select-delete:disabled { opacity: .45; cursor: default; }
+.msg-row.selecting { cursor: pointer; padding-left: 34px; }
+.msg-row.selecting .bubble { pointer-events: none; }
+.msg-row.selected { background: rgba(0, 168, 132, .10); }
+.select-check { position: absolute; left: 6px; top: 50%; width: 20px; height: 20px; transform: translateY(-50%); border: 2px solid #8696a0; border-radius: 50%; background: #fff; }
+.select-check.on { border-color: #00a884; background: #00a884 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E") center / 14px no-repeat; }
+body.dark .select-bar { background: #202c33; border-color: #222d34; }
+body.dark .select-bar b { color: #e9edef; }
+body.dark .select-check { background: #111b21; }

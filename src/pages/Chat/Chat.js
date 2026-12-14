@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../../services/socket';
 import { apiFetch, apiUpload } from '../../services/api';
-import { DELETE_UNDO_SECONDS, MAX_FILE_SIZE_MB, MAX_FILES } from '../../config';
+import { MAX_FILE_SIZE_MB, MAX_FILES } from '../../config';
 import { fileKind } from '../../utils/file';
 import useVoiceRecorder from '../../hooks/useVoiceRecorder';
+import useMessageDelete from '../../hooks/useMessageDelete';
 import AttachmentTray from '../../components/Chat/AttachmentTray';
 import Lightbox from '../../components/Chat/Lightbox';
 import MediaPanel from '../../components/Chat/MediaPanel';
@@ -99,11 +100,9 @@ function Chat({ me, onLogout, onSession }) {
   const [replyTo, setReplyTo] = useState(null); // kaya message no jawab aapiye chhiye
   const [editing, setEditing] = useState(null); // kayo message sudhariye chhiye
   const [forwardMsg, setForwardMsg] = useState(null); // forward popup
-  const [deleteMsg, setDeleteMsg] = useState(null); // delete popup
+  const [deleteTargets, setDeleteTargets] = useState(null); // delete popup: [message, ...]
+  const [selectedIds, setSelectedIds] = useState(null); // ghana message pasand: Set(id) | null (selection bandh)
   const [highlightId, setHighlightId] = useState(null); // reply quote par click -> e message chamke
-  // Delete pachhi thodi vaar "Undo": { message (asli copy), forEveryone, secondsLeft }
-  const [undoDelete, setUndoDelete] = useState(null);
-  const undoRef = useRef(null); // { message, forEveryone, timer, ticker } - timer ane socket mate
   // ---------- File mokalva nu state ----------
   // pending = mokalva mate pasand kareli file o: [{ id, file, preview, progress, error }]
   const [pending, setPending] = useState([]);
@@ -442,6 +441,9 @@ function Chat({ me, onLogout, onSession }) {
 
     // "Mara mate delete" -> list mathi kadho
     const onHidden = ({ id }) => setMessages((old) => old.filter((m) => m.id !== id));
+    // Mara bija tab mathi "Clear chat" thayu
+    const onChatCleared = ({ type, id }) => applyChatClearedRef.current?.(type, id);
+    socket.on('chat_cleared', onChatCleared);
     socket.on('message_hidden', onHidden);
 
     loadUsers();
@@ -468,6 +470,7 @@ function Chat({ me, onLogout, onSession }) {
       socket.off('receive_message', onReceive);
       socket.off('message_updated', onUpdated);
       socket.off('message_hidden', onHidden);
+      socket.off('chat_cleared', onChatCleared);
       socket.off('reaction_added', onReaction);
       socket.off('message_error', onMessageError);
     };
@@ -556,6 +559,7 @@ function Chat({ me, onLogout, onSession }) {
       setSearchOpen(false);
       setSearchQuery('');
       voice.cancel();
+      setSelectedIds(null);
       commitDelete(); // biji chat kholi -> baki rahelu delete have j kari do
     };
     // fakt chat badlay tyare j chalavo (last_seen update thi message fari na lavvana)
@@ -847,75 +851,55 @@ function Chat({ me, onLogout, onSession }) {
       });
     });
 
-  // Delete: turant screen par delete dekhay, pan server ne DELETE_UNDO_SECONDS pachhi j mokalvanu.
-  // Vachche "Undo" dabave to message pachho aave ane server ne kai na jaay.
-  const commitDelete = () => {
-    const pending = undoRef.current;
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    clearInterval(pending.ticker);
-    socket.emit('delete_message', { message_id: pending.message.id, for_everyone: pending.forEveryone });
-    undoRef.current = null;
-    setUndoDelete(null);
+  // ---------- Delete (ek ke ghana) + Undo: hooks/useMessageDelete ----------
+  const { undo, deleteMessages, undoDelete, commitDelete } = useMessageDelete(setMessages);
+
+  const confirmDelete = (forEveryone) => {
+    const targets = deleteTargets;
+    if (targets.some((m) => m.id === editing?.id)) cancelBanner();
+    setDeleteTargets(null);
+    setSelectedIds(null);
+    deleteMessages(targets, forEveryone);
   };
 
-  const deleteMessage = (forEveryone) => {
-    const message = deleteMsg;
-    commitDelete(); // pehla nu koi baki hoy to e pehla puru karo
-    if (editing?.id === message.id) cancelBanner();
-    setDeleteMsg(null);
+  // ---------- Clear chat (fakt mara mate) ----------
+  // Screen saaf karo: khuli hoy to message, ane sidebar no chhello message / unread
+  const applyChatCleared = (type, id) => {
+    const key = chatKey(type, id);
+    if (selectedRef.current?.key === key) setMessages([]);
+    patchChat({ type, id }, { last_message: null });
+    setUnread((old) => ({ ...old, [key]: 0 }));
+  };
+  const applyChatClearedRef = useRef(null); // socket listener mathi taju function bolavva
+  applyChatClearedRef.current = applyChatCleared;
 
-    // Screen par turant badlo
-    if (forEveryone) {
-      const blank = {
-        deleted_at: new Date().toISOString(),
-        text: '',
-        file_url: null,
-        file_name: null,
-        file_type: null,
-        reactions: [],
-        reply_to: null,
-      };
-      setMessages((old) => old.map((m) => (m.id === message.id ? { ...m, ...blank } : m)));
-    } else {
-      setMessages((old) => old.filter((m) => m.id !== message.id));
+  const clearChat = async (chat) => {
+    if (!window.confirm(`Clear all messages in "${chat.name}"? They will be removed only for you.`)) return;
+    try {
+      await apiFetch(`/chats/${chat.type}/${chat.id}/messages`, { method: 'DELETE' });
+      applyChatCleared(chat.type, chat.id);
+    } catch (err) {
+      setFileError(err.message);
     }
-
-    const pending = { message, forEveryone };
-    pending.timer = setTimeout(commitDelete, DELETE_UNDO_SECONDS * 1000);
-    pending.ticker = setInterval(
-      () => setUndoDelete((u) => (u ? { ...u, secondsLeft: Math.max(u.secondsLeft - 1, 0) } : u)),
-      1000,
-    );
-    undoRef.current = pending;
-    setUndoDelete({ message, forEveryone, secondsLeft: DELETE_UNDO_SECONDS });
   };
 
-  // Undo: asli message pacho muko (id pramane sachi jagya e)
-  const undoDeleteMessage = () => {
-    const pending = undoRef.current;
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    clearInterval(pending.ticker);
-    const original = pending.message;
-    setMessages((old) =>
-      old.some((m) => m.id === original.id)
-        ? old.map((m) => (m.id === original.id ? original : m))
-        : [...old, original].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id),
-    );
-    undoRef.current = null;
-    setUndoDelete(null);
-  };
+  // ---------- Ghana message pasand karo (Select) ----------
+  const toggleSelect = (m) =>
+    setSelectedIds((old) => {
+      const next = new Set(old || []);
+      if (next.has(m.id)) next.delete(m.id);
+      else next.add(m.id);
+      return next;
+    });
+  const selectedMessages = selectedIds ? messages.filter((m) => selectedIds.has(m.id)) : [];
 
-  // Tab bandh / logout thay to pan baki rahelu delete mokli do
+  // Esc = selection bandh
   useEffect(() => {
-    window.addEventListener('beforeunload', commitDelete);
-    return () => {
-      window.removeEventListener('beforeunload', commitDelete);
-      commitDelete();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!selectedIds) return undefined;
+    const onKey = (e) => e.key === 'Escape' && setSelectedIds(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedIds]);
 
   // Reply quote par click -> asli message sudhi scroll ane thodi vaar chamkavo
   const jumpTo = (id) => {
@@ -1494,6 +1478,22 @@ function Chat({ me, onLogout, onSession }) {
             )}
             <PinnedBar pinned={pinnedMessages} onJump={jumpTo} onUnpin={(m) => pinMessage(m, false)} />
 
+            {selectedIds && (
+              <div className="select-bar" role="toolbar" aria-label="Selected messages">
+                <button type="button" className="select-close" onClick={() => setSelectedIds(null)} title="Cancel (Esc)">
+                  ✕
+                </button>
+                <b>{selectedMessages.length} selected</b>
+                <button
+                  type="button"
+                  className="select-delete"
+                  disabled={!selectedMessages.length}
+                  onClick={() => setDeleteTargets(selectedMessages)}
+                >
+                  🗑️ Delete
+                </button>
+              </div>
+            )}
             <div className="messages">
               {messages.map((m, i) => {
                 const mine = m.sender_id === me.id;
@@ -1528,7 +1528,10 @@ function Chat({ me, onLogout, onSession }) {
                     onReact={react}
                     onEdit={startEdit}
                     onForward={setForwardMsg}
-                    onDelete={setDeleteMsg}
+                    onDelete={(m) => setDeleteTargets([m])}
+                    selectMode={Boolean(selectedIds)}
+                    selected={Boolean(selectedIds?.has(m.id))}
+                    onSelect={toggleSelect}
                     onCopy={copyText}
                     onRetry={retryMessage}
                     onDiscard={discardMessage}
@@ -1562,11 +1565,14 @@ function Chat({ me, onLogout, onSession }) {
             )}
             <AttachmentTray items={pending} uploading={uploading} onRemove={removePending} />
             {(fileError || voice.error) && <div className="file-error-bar">{fileError || voice.error}</div>}
-            {undoDelete && (
+            {undo && (
               <div className="undo-bar" role="status">
-                <span>🗑️ Message deleted{undoDelete.forEveryone ? ' (for everyone)' : ''}</span>
-                <button type="button" onClick={undoDeleteMessage}>
-                  Undo ({undoDelete.secondsLeft})
+                <span>
+                  🗑️ {undo.count > 1 ? `${undo.count} messages deleted` : 'Message deleted'}
+                  {undo.forEveryone ? ' (for everyone)' : ''}
+                </span>
+                <button type="button" onClick={undoDelete}>
+                  Undo ({undo.secondsLeft})
                 </button>
               </div>
             )}
@@ -1632,6 +1638,7 @@ function Chat({ me, onLogout, onSession }) {
           onLeave={leaveGroup}
           onToggleMute={() => updateSettings(active, { muted: !active.muted })}
           onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
+          onClearChat={() => clearChat(active)}
           onError={setFileError}
         />
       )}
@@ -1644,6 +1651,7 @@ function Chat({ me, onLogout, onSession }) {
           onToggleMute={() => updateSettings(active, { muted: !active.muted })}
           onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
           onToggleBlock={() => toggleBlock(active)}
+          onClearChat={() => clearChat(active)}
         />
       )}
       {/* Call ni screen (aavto / jato / chalu) + nano sandesh */}
@@ -1666,12 +1674,12 @@ function Chat({ me, onLogout, onSession }) {
       {forwardMsg && (
         <ForwardModal message={forwardMsg} chats={chats} onClose={() => setForwardMsg(null)} onSend={forward} />
       )}
-      {deleteMsg && (
+      {deleteTargets && (
         <DeleteModal
-          message={deleteMsg}
-          mine={deleteMsg.sender_id === me.id}
-          onClose={() => setDeleteMsg(null)}
-          onDelete={deleteMessage}
+          messages={deleteTargets}
+          meId={me.id}
+          onClose={() => setDeleteTargets(null)}
+          onDelete={confirmDelete}
         />
       )}
       {showCreateGroup && (

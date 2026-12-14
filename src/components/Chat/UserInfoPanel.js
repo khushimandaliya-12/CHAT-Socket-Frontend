@@ -1,7 +1,7 @@
 import Avatar from './Avatar';
 
 // Private chat ma samne vala ni mahiti: photo, about, ane Mute / Archive / Block
-function UserInfoPanel({ user, online, lastSeen, onClose, onToggleMute, onToggleArchive, onToggleBlock }) {
+function UserInfoPanel({ user, online, lastSeen, onClose, onToggleMute, onToggleArchive, onToggleBlock, onClearChat }) {
   const block = () => {
     if (
       user.blocked ||
@@ -39,6 +39,9 @@ function UserInfoPanel({ user, online, lastSeen, onClose, onToggleMute, onToggle
             <span>🗄️ Archive chat</span>
             <input type="checkbox" checked={Boolean(user.archived)} onChange={onToggleArchive} />
           </label>
+          <button type="button" className="setting-row setting-action danger" onClick={onClearChat}>
+            <span>🧹 Clear chat</span>
+          </button>
         </div>
       </div>
 

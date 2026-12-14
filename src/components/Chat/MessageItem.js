@@ -16,6 +16,7 @@ import {
   MoreIcon,
   PinIcon,
   ReplyIcon,
+  SelectIcon,
   StarIcon,
   TrashIcon,
 } from './Icons';
@@ -64,6 +65,9 @@ function MessageItem({
   searchCurrent, // aa message search nu atyare nu result che?
   groupFirst = true, // ek j vyakti na lagatar message ma pehlo?
   groupLast = true, // ... chhello?
+  selectMode = false, // ghana message pasand karvana chalu che? (checkbox dekhay, menu nahi)
+  selected = false, // aa message pasand thayelo che?
+  onSelect, // (message) => pasand karo / hatavo. Menu ma "Select" thi selection sharu thay
 }) {
   const [menu, setMenu] = useState(null); // null | 'react' | 'more'
   const [openUp, setOpenUp] = useState(true); // menu upar khule ke niche (jagya pramane)
@@ -97,6 +101,10 @@ function MessageItem({
     setMenu(name);
   };
 
+  // Selection ma: aakhi line par click = pasand / hatavo (bubble ni andar na button nahi chale)
+  const selectable = !m.temp;
+  const onRowClick = selectMode && selectable ? () => onSelect(m) : undefined;
+
   const run = (fn) => () => {
     setMenu(null);
     fn(m);
@@ -117,8 +125,11 @@ function MessageItem({
     <div
       ref={ref}
       id={`msg-${m.id}`}
-      className={`msg-row ${mine ? 'mine' : 'theirs'}${highlighted || searchCurrent ? ' highlight' : ''}${grouped.length ? ' has-reactions' : ''}${groupCls}`}
+      className={`msg-row ${mine ? 'mine' : 'theirs'}${highlighted || searchCurrent ? ' highlight' : ''}${grouped.length ? ' has-reactions' : ''}${groupCls}${selectMode ? ' selecting' : ''}${selected ? ' selected' : ''}`}
+      onClick={onRowClick}
+      aria-selected={selectMode ? selected : undefined}
     >
+      {selectMode && selectable && <span className={'select-check' + (selected ? ' on' : '')} aria-hidden="true" />}
       <div className={'bubble ' + (mine ? 'mine' : 'theirs') + (deleted ? ' deleted' : '') + (emojiOnly ? ' emoji-only' : '') + (mediaOnly ? ' media-only media-' + m.media.kind : '')}>
         {showName && (
           <div className="sender-name" style={{ color: nameColor }}>
@@ -223,7 +234,7 @@ function MessageItem({
       </div>
 
       {/* Mouse lavo tyare dekhata buttons */}
-      {!deleted && !m.temp && (
+      {!selectMode && !deleted && !m.temp && (
         <div className={'msg-actions' + (menu ? ' open' : '') + (openUp ? ' up' : '')}>
           <button
             type="button"
@@ -300,6 +311,9 @@ function MessageItem({
                   <InfoIcon /> Message info
                 </button>
               )}
+              <button type="button" onClick={run(onSelect)}>
+                <SelectIcon /> Select
+              </button>
               <div className="msg-menu-sep" />
               <button type="button" className="danger" onClick={run(onDelete)}>
                 <TrashIcon /> Delete
@@ -309,7 +323,7 @@ function MessageItem({
         </div>
       )}
       {/* "Mara mate delete" delete thayela message par pan thay */}
-      {deleted && (
+      {!selectMode && deleted && (
         <div className="msg-actions">
           <button type="button" aria-label="Delete for me" data-tip="Delete" onClick={run(onDelete)}>
             <TrashIcon />

@@ -15,6 +15,7 @@ function GroupInfoPanel({
   onLeave,
   onToggleMute,
   onToggleArchive,
+  onClearChat,
   onError,
 }) {
   const [editingName, setEditingName] = useState(false);
@@ -133,6 +134,9 @@ function GroupInfoPanel({
             <span>🗄️ Archive chat</span>
             <input type="checkbox" checked={Boolean(group.archived)} onChange={onToggleArchive} />
           </label>
+          <button type="button" className="setting-row setting-action danger" onClick={onClearChat}>
+            <span>🧹 Clear chat</span>
+          </button>
         </div>
 
         <div className="padded">
