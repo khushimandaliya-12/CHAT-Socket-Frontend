@@ -7,6 +7,9 @@ import MessageMedia from './MessageMedia';
 import { mediaKindOf, mediaLabel } from '../../utils/media';
 import MessageFile from './MessageFile';
 import RichText from './RichText';
+import PollCard from './PollCard';
+import ChecklistCard from './ChecklistCard';
+import ViewOnceBubble from './ViewOnceBubble';
 import {
   CopyIcon,
   EditIcon,
@@ -27,6 +30,7 @@ export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'
 export function shortText(m) {
   if (!m) return '';
   if (m.deleted) return '🚫 This message was deleted';
+  if (m.view_once) return '① Photo';
   if (m.text) return m.text;
   if (mediaKindOf(m)) return mediaLabel(mediaKindOf(m)); // GIF / sticker
   const kind = fileKind(m.file_type);
@@ -68,13 +72,19 @@ function MessageItem({
   selectMode = false, // ghana message pasand karvana chalu che? (checkbox dekhay, menu nahi)
   selected = false, // aa message pasand thayelo che?
   onSelect, // (message) => pasand karo / hatavo. Menu ma "Select" thi selection sharu thay
+  onVote, // (message, optionIds) => poll ma maro vote
+  onToggleChecklist, // (message, item, done) => checklist item tick / untick
+  onAddChecklistItem, // (message, text) => checklist ma navu item
+  onRemind, // (message) => "Remind me" popup
+  onOpenViewOnce, // (message) => view once photo ek vaar kholo
 }) {
   const [menu, setMenu] = useState(null); // null | 'react' | 'more'
   const [openUp, setOpenUp] = useState(true); // menu upar khule ke niche (jagya pramane)
   const ref = useRef(null);
   const deleted = Boolean(m.deleted_at);
   // Fakt 1-6 emoji hoy (bijo text, file, reply nahi) to bubble vagar mota emoji batavo
-  const emojiOnly = !deleted && !m.file_url && !m.media && !m.reply_to && !m.forwarded && isEmojiOnly(m.text);
+  const emojiOnly =
+    !deleted && !m.file_url && !m.media && !m.poll && !m.checklist && !m.view_once && !m.reply_to && !m.forwarded && isEmojiOnly(m.text);
   // Fakt GIF / sticker (lakhan vagar): bubble vagar, saaf dekhay
   const mediaOnly = !deleted && !!m.media && !m.text;
   const emojiList = emojiOnly ? splitEmojis(m.text) : [];
@@ -151,8 +161,23 @@ function MessageItem({
               </button>
             )}
             {m.media && <MessageMedia media={m.media} />}
-            <MessageFile message={m} onOpenImage={onOpenImage} />
-            {emojiOnly ? (
+            {m.view_once ? (
+              <ViewOnceBubble message={m} mine={mine} onOpen={onOpenViewOnce} />
+            ) : (
+              <MessageFile message={m} onOpenImage={onOpenImage} />
+            )}
+            {m.checklist ? (
+              <ChecklistCard
+                checklist={m.checklist}
+                me={me}
+                nameOf={nameOf}
+                onToggle={(item, done) => onToggleChecklist(m, item, done)}
+                onAdd={(text) => onAddChecklistItem(m, text)}
+              />
+            ) : m.poll ? (
+              // Group poll: "📊 prashn" text ni jagya e vote vadu card
+              <PollCard poll={m.poll} me={me} nameOf={nameOf} onVote={(ids) => onVote(m, ids)} />
+            ) : emojiOnly ? (
               // Fakt emoji: halta-chalta mota emoji (😊 smile kare, ❤️ dhabke)
               <div className={`msg-text emoji-anim n${Math.min(emojiList.length, 4)}`}>
                 {emojiList.map((e, i) => (
@@ -194,6 +219,16 @@ function MessageItem({
             </span>
           )}
           {m.edited_at && !deleted && <span className="edited-label">edited</span>}
+          {m.silent && !deleted && (
+            <span className="meta-icon" title="Sent silently (no notification)">
+              🤫
+            </span>
+          )}
+          {m.remind_at && !deleted && (
+            <span className="meta-icon" title={`Reminder: ${new Date(m.remind_at).toLocaleString()}`}>
+              🔔
+            </span>
+          )}
           {m.expires_at && !deleted && (
             <span className="meta-icon" title={`Disappears on ${new Date(m.expires_at).toLocaleString()}`}>
               ⏳
@@ -291,14 +326,16 @@ function MessageItem({
                   <CopyIcon /> Copy
                 </button>
               )}
-              {canEdit && (
+              {canEdit && !m.poll && !m.checklist && (
                 <button type="button" onClick={run(onEdit)}>
                   <EditIcon /> Edit
                 </button>
               )}
-              <button type="button" onClick={run(onForward)}>
-                <ForwardIcon /> Forward
-              </button>
+              {!m.poll && !m.checklist && !m.view_once && (
+                <button type="button" onClick={run(onForward)}>
+                  <ForwardIcon /> Forward
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -307,6 +344,9 @@ function MessageItem({
                 }}
               >
                 <PinIcon /> {m.pinned_at ? 'Unpin' : 'Pin'}
+              </button>
+              <button type="button" onClick={run(onRemind)}>
+                <span className="menu-emoji">🔔</span> {m.remind_at ? 'Edit reminder' : 'Remind me'}
               </button>
               <button type="button" onClick={run(onStar)}>
                 <StarIcon filled={m.starred} /> {m.starred ? 'Unstar' : 'Star'}

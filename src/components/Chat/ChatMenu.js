@@ -15,6 +15,7 @@ function ChatMenu({
   onToggleArchive,
   onTheme,
   onDisappearing,
+  onToggleLock,
   onClearChat,
   onToggleBlock,
   onLeaveGroup,
@@ -73,6 +74,7 @@ function ChatMenu({
             chat.disappear_seconds ? `⏳ Disappearing messages (${timerLabel(chat.disappear_seconds)})` : '⏳ Disappearing messages',
             onDisappearing,
           )}
+          {item(chat.locked ? '🔓 Unlock chat' : '🔒 Lock chat', onToggleLock)}
           {item('🎨 Chat theme', onTheme)}
           <div className="msg-menu-sep" />
           {item('🧹 Clear chat', onClearChat, 'danger')}

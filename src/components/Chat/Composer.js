@@ -22,6 +22,11 @@ function Composer({
   mentionUsers, // group ma: [{ id, name }] -> "@" lakho etle list
   disabled, // block hoy tyare (lakhi na shakay)
   onSendMedia, // GIF / sticker pasand karyu: ({ kind, url, w, h }) => void
+  onSchedule, // ⏰ lakhelo text pachhi mokalo (popup khole)
+  onCreatePoll, // 📊 group poll (fakt group ma aapvanu, nahi to button nahi)
+  onCreateChecklist, // ✅ group checklist (fakt group ma)
+  silent, // 🤫 chalu: have pachhi na message notification vagar
+  onToggleSilent,
 }) {
   const [showEmoji, setShowEmoji] = useState(false);
   // @mention: cursor pehla "@lakhan" hoy to e lakhan (null = list bandh)
@@ -156,7 +161,15 @@ function Composer({
           onPaste={onPaste}
           onKeyDown={onKeyDown}
           disabled={disabled}
-          placeholder={editing ? 'Edit message...' : hasFiles ? 'Add a caption (optional)...' : 'Type a message'}
+          placeholder={
+            editing
+              ? 'Edit message...'
+              : hasFiles
+                ? 'Add a caption (optional)...'
+                : silent
+                  ? 'Silent message (no notification)...'
+                  : 'Type a message'
+          }
         />
         <button
           type="button"
@@ -196,6 +209,39 @@ function Composer({
             >
               <MicIcon />
             </button>
+            {onToggleSilent && (
+              <button
+                type="button"
+                className={'composer-icon' + (silent ? ' on' : '')}
+                onClick={onToggleSilent}
+                aria-pressed={Boolean(silent)}
+                title={silent ? 'Silent mode on: messages go without notification' : 'Send silently (no notification)'}
+              >
+                🤫
+              </button>
+            )}
+            {onCreateChecklist && (
+              <button type="button" className="composer-icon" onClick={onCreateChecklist} disabled={uploading} title="Checklist">
+                ✅
+              </button>
+            )}
+            {onCreatePoll && (
+              <button type="button" className="composer-icon" onClick={onCreatePoll} disabled={uploading} title="Poll">
+                📊
+              </button>
+            )}
+            {/* Pachhi mokalo: fakt lakhan (file vagar) hoy tyare */}
+            {onSchedule && text.trim() && !hasFiles && (
+              <button
+                type="button"
+                className="composer-icon"
+                onClick={onSchedule}
+                disabled={uploading}
+                title="Schedule message (send later)"
+              >
+                ⏰
+              </button>
+            )}
           </>
         )}
         <span className="composer-divider" />

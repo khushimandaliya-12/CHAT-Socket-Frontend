@@ -22,6 +22,22 @@ export async function apiFetch(path, { method = 'GET', body } = {}) {
   return data;
 }
 
+// File (photo vagere) Blob tarike lavo, token sathe. (View once photo: POST karine ek j vaar male)
+export async function apiBlob(path, { method = 'GET' } = {}) {
+  const headers = {};
+  const token = getSession()?.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${API_URL}${path}`, { method, headers, cache: 'no-store' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err = new Error(data.error || 'Something went wrong');
+    err.status = res.status;
+    throw err;
+  }
+  return res.blob();
+}
+
 // File upload (form-data). fetch upload ni progress nathi aapto, etle XMLHttpRequest vapriye.
 // onProgress(0..100) upload thata vaare vaar aave che.
 export function apiUpload(path, file, onProgress) {

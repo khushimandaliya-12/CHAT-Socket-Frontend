@@ -3,7 +3,8 @@ import { fileIcon, formatSize } from '../../utils/file';
 // Mokalva mate pasand kareli file o (haju mokli nathi). Dar file ma:
 // photo hoy to nani photo, nahi to icon; naam, size, upload progress bar ane ✕ button.
 //   items = [{ id, file, preview, progress, error }]
-function AttachmentTray({ items, uploading, onRemove }) {
+//   allowViewOnce = private chat: photo par "①" (ek j vaar khule) chalu/bandh, onToggleViewOnce(id)
+function AttachmentTray({ items, uploading, onRemove, allowViewOnce, onToggleViewOnce }) {
   if (!items.length) return null;
 
   return (
@@ -24,6 +25,17 @@ function AttachmentTray({ items, uploading, onRemove }) {
               </div>
             )}
           </div>
+          {allowViewOnce && !uploading && it.file.type.startsWith('image/') && (
+            <button
+              type="button"
+              className={'attach-view-once' + (it.viewOnce ? ' on' : '')}
+              onClick={() => onToggleViewOnce(it.id)}
+              aria-pressed={Boolean(it.viewOnce)}
+              title={it.viewOnce ? 'View once: on' : 'View once (opens only one time)'}
+            >
+              ①
+            </button>
+          )}
           {!uploading && (
             <button type="button" className="attach-remove" onClick={() => onRemove(it.id)} title="Remove">
               ✕

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../../services/socket';
-import { apiFetch, apiUpload } from '../../services/api';
+import { apiFetch, apiUpload, apiBlob } from '../../services/api';
 import { MAX_FILE_SIZE_MB, MAX_FILES } from '../../config';
 import { fileKind } from '../../utils/file';
 import useVoiceRecorder from '../../hooks/useVoiceRecorder';
@@ -25,6 +25,13 @@ import UserInfoPanel from '../../components/Chat/UserInfoPanel';
 import ChatMenu from '../../components/Chat/ChatMenu';
 import ChatThemeModal from '../../components/Chat/ChatThemeModal';
 import DisappearingModal from '../../components/Chat/DisappearingModal';
+import ScheduleModal from '../../components/Chat/ScheduleModal';
+import ScheduledListModal from '../../components/Chat/ScheduledListModal';
+import PollModal from '../../components/Chat/PollModal';
+import ChecklistModal from '../../components/Chat/ChecklistModal';
+import RemindModal from '../../components/Chat/RemindModal';
+import PinModal from '../../components/Chat/PinModal';
+import ViewOnceViewer from '../../components/Chat/ViewOnceViewer';
 import { timerLabel } from '../../utils/disappearing';
 import { loadWallpapers, saveWallpapers } from '../../utils/wallpaper';
 import { SearchIcon, BackIcon } from '../../components/Chat/Icons';
@@ -98,6 +105,20 @@ function Chat({ me, onLogout, onSession }) {
   const [wallpapers, setWallpapers] = useState(loadWallpapers); // dar chat no wallpaper { chatKey: key }
   const [showChatTheme, setShowChatTheme] = useState(false);
   const [showDisappearing, setShowDisappearing] = useState(false); // disappearing messages timer popup
+  // ---------- Scheduled messages / poll ----------
+  const [scheduled, setScheduled] = useState([]); // khuli chat na mara baki scheduled message
+  const [showSchedule, setShowSchedule] = useState(false); // "kyare mokalvu?" popup
+  const [showScheduledList, setShowScheduledList] = useState(false);
+  const [showPollModal, setShowPollModal] = useState(false);
+  const [showChecklistModal, setShowChecklistModal] = useState(false);
+  // ---------- Silent / view once / reminder / chat lock ----------
+  const [silent, setSilent] = useState(false); // 🤫 chalu: aa chat ma have na message notification vagar
+  const [viewOnceUrl, setViewOnceUrl] = useState(null); // khuli view once photo (blob URL)
+  const [remindMsg, setRemindMsg] = useState(null); // "Remind me" popup kaya message mate
+  const [reminderToast, setReminderToast] = useState(null); // samay thayo: { message, chat }
+  const [hasLockPin, setHasLockPin] = useState(false); // chat lock PIN banavelo che?
+  const [pinPrompt, setPinPrompt] = useState(null); // PIN popup: { mode, title, onSubmit }
+  const [showLocked, setShowLocked] = useState(false); // locked chats ni yaadi (PIN pachhi)
   // ---------- Chat ma search ----------
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -374,8 +395,13 @@ function Chat({ me, onLogout, onSession }) {
         ? groupsRef.current.find((g) => g.id === msg.group_id)
         : usersRef.current.find((u) => u.id === msg.sender_id);
       const mentionsMe = inGroup && mentionRe(me.name).test(msg.text || '');
-      if (chat?.muted && !mentionsMe) return;
+      if ((chat?.muted && !mentionsMe) || msg.silent) return; // mute chat ke 🤫 silent message: popup nahi
       if ((!chatIsOpen || document.hidden) && window.Notification?.permission === 'granted') {
+        // Locked chat: kon / shu e popup ma pan nahi
+        if (chat?.locked) {
+          new Notification('🔒 New message', { body: 'Open your locked chats to read it', tag: 'locked_chats' });
+          return;
+        }
         const title = inGroup
           ? `${msg.sender_name} ${mentionsMe ? 'mentioned you' : ''} @ ${chat?.name || 'Group'}`.replace(
               '  ',
@@ -472,9 +498,45 @@ function Chat({ me, onLogout, onSession }) {
     };
     socket.on('messages_expired', onExpired);
 
+    // Scheduled message mokalayo / radd thayo / bija tab ma umerayo -> khuli chat hoy to yaadi taji karo
+    const onScheduledChanged = ({ type, id }) => {
+      const open = selectedRef.current;
+      if (open?.key === chatKey(type, id)) loadScheduled(open);
+    };
+    socket.on('scheduled_changed', onScheduledChanged);
+    // Poll ma koi e vote aapyo / badlyo
+    const onPollUpdated = ({ message_id, poll }) =>
+      setMessages((old) => old.map((m) => (m.id === message_id ? { ...m, poll } : m)));
+    socket.on('poll_updated', onPollUpdated);
+    // Checklist ma koi e tick karyu / item umeryu
+    const onChecklistUpdated = ({ message_id, checklist }) =>
+      setMessages((old) => old.map((m) => (m.id === message_id ? { ...m, checklist } : m)));
+    socket.on('checklist_updated', onChecklistUpdated);
+    // 🔔 Reminder no samay thayo: app ma patti + browser popup (click -> e message par)
+    const onReminder = ({ message, chat }) => {
+      setReminderToast({ message, chat });
+      setMessages((old) => old.map((m) => (m.id === message.id ? { ...m, remind_at: null } : m)));
+      if (window.Notification?.permission === 'granted') {
+        const found = chatsRef.current.find((c) => c.type === chat.type && c.id === chat.id);
+        const n = new Notification('🔔 Reminder', {
+          body: found?.locked ? 'A message in your locked chats' : `${found?.name || 'Chat'}: ${shortText(message)}`,
+          tag: `reminder_${message.id}`,
+        });
+        n.onclick = () => {
+          window.focus();
+          openReminderRef.current?.({ message, chat });
+          n.close();
+        };
+      }
+    };
+    socket.on('reminder', onReminder);
+
     loadUsers();
     loadGroups();
     apiFetch('/users/me').then(setProfile).catch(handleError);
+    apiFetch('/users/me/chat-lock')
+      .then((r) => setHasLockPin(r.has_pin))
+      .catch(handleError);
     return () => {
       socket.off('users_changed', loadUsers);
       socket.off('users_changed', loadProfile);
@@ -499,6 +561,10 @@ function Chat({ me, onLogout, onSession }) {
       socket.off('chat_cleared', onChatCleared);
       socket.off('disappearing_changed', onDisappearingChanged);
       socket.off('messages_expired', onExpired);
+      socket.off('scheduled_changed', onScheduledChanged);
+      socket.off('poll_updated', onPollUpdated);
+      socket.off('checklist_updated', onChecklistUpdated);
+      socket.off('reminder', onReminder);
       socket.off('reaction_added', onReaction);
       socket.off('message_error', onMessageError);
     };
@@ -583,6 +649,7 @@ function Chat({ me, onLogout, onSession }) {
     setMembers([]);
 
     loadChat({ type, id, key });
+    loadScheduled(selected);
 
     // biji chat kholi etle: "typing" bandh, ane file / photo / panel bandh
     return () => {
@@ -594,6 +661,13 @@ function Chat({ me, onLogout, onSession }) {
       setShowInfo(false);
       setShowChatTheme(false);
       setShowDisappearing(false);
+      setScheduled([]);
+      setShowSchedule(false);
+      setShowScheduledList(false);
+      setShowPollModal(false);
+      setShowChecklistModal(false);
+      setSilent(false);
+      setRemindMsg(null);
       setReplyTo(null);
       setEditing(null);
       setSearchOpen(false);
@@ -793,7 +867,7 @@ function Chat({ me, onLogout, onSession }) {
 
     // Text j hoy to sidhu mokalo
     if (!items.length) {
-      emitMessage(chat, { text: caption, reply_to_id: replyId });
+      emitMessage(chat, { text: caption, reply_to_id: replyId, silent });
       return;
     }
 
@@ -809,6 +883,8 @@ function Chat({ me, onLogout, onSession }) {
           text: captionSent ? '' : caption,
           file: uploaded,
           reply_to_id: captionSent ? null : replyId,
+          silent,
+          view_once: chat.type === 'user' && Boolean(item.viewOnce), // ① fakt private chat ma photo
         });
         captionSent = true;
         removePending(item.id);
@@ -824,7 +900,7 @@ function Chat({ me, onLogout, onSession }) {
   // ---------- GIF / Sticker: pasand karta j mokalo (reply chalu hoy to e sathe) ----------
   const sendMedia = (media) => {
     if (!selected || editing) return;
-    emitMessage(selected, { text: '', media, reply_to_id: replyTo?.id || null });
+    emitMessage(selected, { text: '', media, reply_to_id: replyTo?.id || null, silent });
     setReplyTo(null);
   };
 
@@ -839,7 +915,7 @@ function Chat({ me, onLogout, onSession }) {
     setFileError('');
     try {
       const uploaded = await apiUpload('/users/upload', file);
-      emitMessage(chat, { text: '', file: uploaded, reply_to_id: replyId });
+      emitMessage(chat, { text: '', file: uploaded, reply_to_id: replyId, silent });
     } catch (err) {
       if (err.status === 401) return onLogout();
       setFileError(err.message);
@@ -972,6 +1048,104 @@ function Chat({ me, onLogout, onSession }) {
     openChat(chat);
   };
 
+  // ---------- View once photo: ek j vaar (server pachhi file bhunse) ----------
+  const openViewOnce = async (m) => {
+    try {
+      const blob = await apiBlob(`/messages/${m.id}/view-once`, { method: 'POST' });
+      setViewOnceUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      handleError(err);
+      setFileError(err.message);
+    }
+    setMessages((old) => old.map((x) => (x.id === m.id ? { ...x, viewed_at: x.viewed_at || new Date().toISOString() } : x)));
+  };
+
+  // ---------- 🔔 Message reminder (fakt mane) ----------
+  const saveReminder = async (m, remindAt) => {
+    try {
+      const { remind_at } = await apiFetch(`/messages/${m.id}/remind`, { method: 'POST', body: { remind_at: remindAt } });
+      setMessages((old) => old.map((x) => (x.id === m.id ? { ...x, remind_at } : x)));
+      return null;
+    } catch (err) {
+      return err.message;
+    }
+  };
+  const removeReminder = async (m) => {
+    try {
+      await apiFetch(`/messages/${m.id}/remind`, { method: 'DELETE' });
+      setMessages((old) => old.map((x) => (x.id === m.id ? { ...x, remind_at: null } : x)));
+      return null;
+    } catch (err) {
+      return err.message;
+    }
+  };
+  // Reminder patti / popup par "Open": e chat kholo ane message par jao (locked hoy to pehla PIN)
+  const openReminder = ({ message, chat }) => {
+    setReminderToast(null);
+    const go = () => openStarred({ id: message.id, chat });
+    const found = chatsRef.current.find((c) => c.type === chat.type && c.id === chat.id);
+    if (found?.locked) askPin(go);
+    else go();
+  };
+  const openReminderRef = useRef(null); // socket / browser popup mathi taju function
+  openReminderRef.current = openReminder;
+
+  // ---------- ✅ Group checklist ----------
+  const createChecklist = (list) =>
+    new Promise((resolve) => {
+      socket.timeout(10000).emit('create_checklist', { group_id: selected.id, ...list }, (err, res) => {
+        if (err) resolve('Server did not respond. Please try again.');
+        else resolve(res?.error || null);
+      });
+    });
+  const ackError = (res) => res?.error && setFileError(res.error);
+  const toggleChecklistItem = (m, item, done) =>
+    socket.emit('toggle_checklist_item', { message_id: m.id, item_id: item.id, done }, ackError);
+  const addChecklistItem = (m, text) => socket.emit('add_checklist_item', { message_id: m.id, text }, ackError);
+
+  // ---------- 🔒 Chat lock ----------
+  // PIN puchho; sacho hoy to then() chalave
+  const askPin = (then) =>
+    setPinPrompt({
+      mode: 'verify',
+      title: 'Enter chat lock PIN',
+      onSubmit: async ({ pin }) => {
+        try {
+          await apiFetch('/users/me/chat-lock/verify', { method: 'POST', body: { pin } });
+          then();
+          return null;
+        } catch (err) {
+          return err.message;
+        }
+      },
+    });
+  // PIN banavo / badlo; then() = pachhi shu karvu (jem ke chat lock)
+  const setupPin = (then) =>
+    setPinPrompt({
+      mode: 'set',
+      title: hasLockPin ? 'Change chat lock PIN' : 'Create chat lock PIN',
+      onSubmit: async ({ pin, current_pin }) => {
+        try {
+          await apiFetch('/users/me/chat-lock', { method: 'PUT', body: { pin, current_pin } });
+          setHasLockPin(true);
+          then?.();
+          return null;
+        } catch (err) {
+          return err.message;
+        }
+      },
+    });
+  const toggleLock = (chat) => {
+    if (chat.locked) return updateSettings(chat, { locked: false });
+    const lock = async () => {
+      await updateSettings(chat, { locked: true });
+      closeChat(); // list mathi chhupay, etle bandh
+    };
+    if (hasLockPin) lock();
+    else setupPin(lock);
+  };
+  const openLockedChats = () => askPin(() => setShowLocked(true));
+
   // ---------- Mute / Archive / Block ----------
   const patchChat = (chat, changes) => {
     const apply = (list) => list.map((x) => (x.id === chat.id ? { ...x, ...changes } : x));
@@ -987,6 +1161,53 @@ function Chat({ me, onLogout, onSession }) {
       setFileError(err.message);
     }
   };
+
+  // ---------- Scheduled messages ("pachhi mokalo") ----------
+  // Javab aave tyare e j chat khuli hoy to j yaadi badlo (vachche chat badlay to juni yaadi na aave)
+  const loadScheduled = (chat) =>
+    apiFetch(`/chats/${chat.type}/${chat.id}/scheduled`)
+      .then((list) => selectedRef.current?.key === chat.key && setScheduled(list))
+      .catch(handleError);
+
+  // Popup mathi: lakhelo text aa samaye mokalvo. Bhool hoy to e lakhan pachhu aape (popup ma dekhay).
+  const scheduleMessage = async (sendAt) => {
+    const chat = selected;
+    try {
+      const list = await apiFetch(`/chats/${chat.type}/${chat.id}/scheduled`, {
+        method: 'POST',
+        body: { text, send_at: sendAt },
+      });
+      setScheduled(list);
+      setText('');
+      stopTyping();
+      return null;
+    } catch (err) {
+      return err.message;
+    }
+  };
+
+  const cancelScheduled = async (item) => {
+    try {
+      await apiFetch(`/chats/scheduled/${item.id}`, { method: 'DELETE' });
+      setScheduled((old) => old.filter((s) => s.id !== item.id));
+    } catch (err) {
+      setFileError(err.message);
+      loadScheduled(selected); // kadach mokalai gayo hoy
+    }
+  };
+
+  // ---------- Group poll ----------
+  // Popup mathi: { question, options, multiple }. Bhool hoy to e lakhan pachhu aape.
+  const createPoll = (poll) =>
+    new Promise((resolve) => {
+      socket.timeout(10000).emit('create_poll', { group_id: selected.id, ...poll }, (err, res) => {
+        if (err) resolve('Server did not respond. Please try again.');
+        else resolve(res?.error || null);
+      });
+    });
+
+  const votePoll = (m, optionIds) =>
+    socket.emit('vote_poll', { message_id: m.id, option_ids: optionIds }, (res) => res?.error && setFileError(res.error));
 
   // Disappearing messages timer (aakhi chat mate). Popup ne kahe ke save thayu ke nahi.
   const setDisappearing = async (chat, seconds) => {
@@ -1160,9 +1381,12 @@ function Chat({ me, onLogout, onSession }) {
   // Khuli chat nu taju roop (list ma naam / photo / mute badlay to header ma pan)
   const active = selected ? { ...selected, ...(chats.find((c) => c.key === selected.key) || {}) } : null;
 
-  const archivedChats = chats.filter((c) => c.archived);
+  // Locked chat badhe thi chhupi (archived ma pan), fakt "🔒 Locked chats" (PIN pachhi) ma
+  const lockedChats = chats.filter((c) => c.locked);
+  const visibleChats = chats.filter((c) => !c.locked);
+  const archivedChats = visibleChats.filter((c) => c.archived);
   const archivedUnread = archivedChats.filter((c) => unread[c.key] > 0).length;
-  const mainChats = showArchived ? archivedChats : chats.filter((c) => !c.archived);
+  const mainChats = showLocked ? lockedChats : showArchived ? archivedChats : visibleChats.filter((c) => !c.archived);
   const unreadChats = mainChats.filter((c) => unread[c.key] > 0).length;
   const shownChats = mainChats.filter((c) => {
     if (filter === 'unread') return unread[c.key] > 0;
@@ -1271,6 +1495,15 @@ function Chat({ me, onLogout, onSession }) {
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
+                      setupPin();
+                    }}
+                  >
+                    🔐 {hasLockPin ? 'Change chat lock PIN' : 'Set chat lock PIN'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
                       setShowArchived(true);
                     }}
                   >
@@ -1343,7 +1576,19 @@ function Chat({ me, onLogout, onSession }) {
         )}
 
         <div className="chat-list">
-          {showArchived ? (
+          {showLocked ? (
+            <button type="button" className="archived-row back" onClick={() => setShowLocked(false)}>
+              ← 🔒 Locked chats ({lockedChats.length})
+            </button>
+          ) : (
+            !showArchived &&
+            lockedChats.length > 0 && (
+              <button type="button" className="archived-row" onClick={openLockedChats}>
+                🔒 Locked chats
+              </button>
+            )
+          )}
+          {showLocked ? null : showArchived ? (
             <button type="button" className="archived-row back" onClick={() => setShowArchived(false)}>
               ← Archived chats ({archivedChats.length})
             </button>
@@ -1355,7 +1600,9 @@ function Chat({ me, onLogout, onSession }) {
               </button>
             )
           )}
-          {shownChats.length === 0 && <p className="hint">{showArchived ? 'No archived chats' : emptyText}</p>}
+          {shownChats.length === 0 && (
+            <p className="hint">{showLocked ? 'No locked chats' : showArchived ? 'No archived chats' : emptyText}</p>
+          )}
           {shownChats.map((c) => (
             <div
               key={c.key}
@@ -1540,6 +1787,7 @@ function Chat({ me, onLogout, onSession }) {
                   onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
                   onTheme={() => setShowChatTheme(true)}
                   onDisappearing={() => setShowDisappearing(true)}
+                  onToggleLock={() => toggleLock(active)}
                   onClearChat={() => clearChat(active)}
                   onToggleBlock={() => toggleBlock(active)}
                   onLeaveGroup={leaveGroup}
@@ -1622,6 +1870,11 @@ function Chat({ me, onLogout, onSession }) {
                     selectMode={Boolean(selectedIds)}
                     selected={Boolean(selectedIds?.has(m.id))}
                     onSelect={toggleSelect}
+                    onVote={votePoll}
+                    onToggleChecklist={toggleChecklistItem}
+                    onAddChecklistItem={addChecklistItem}
+                    onRemind={setRemindMsg}
+                    onOpenViewOnce={openViewOnce}
                     onCopy={copyText}
                     onRetry={retryMessage}
                     onDiscard={discardMessage}
@@ -1653,7 +1906,15 @@ function Chat({ me, onLogout, onSession }) {
                 </span>
               </div>
             )}
-            <AttachmentTray items={pending} uploading={uploading} onRemove={removePending} />
+            <AttachmentTray
+              items={pending}
+              uploading={uploading}
+              onRemove={removePending}
+              allowViewOnce={!isGroup}
+              onToggleViewOnce={(id) =>
+                setPending((old) => old.map((it) => (it.id === id ? { ...it, viewOnce: !it.viewOnce } : it)))
+              }
+            />
             {(fileError || voice.error) && <div className="file-error-bar">{fileError || voice.error}</div>}
             {undo && (
               <div className="undo-bar" role="status">
@@ -1667,6 +1928,12 @@ function Chat({ me, onLogout, onSession }) {
               </div>
             )}
 
+            {scheduled.length > 0 && (
+              <button type="button" className="scheduled-bar" onClick={() => setShowScheduledList(true)}>
+                ⏰ {scheduled.length} scheduled {scheduled.length === 1 ? 'message' : 'messages'} · View
+              </button>
+            )}
+
             {!isGroup && active.blocked ? (
               <div className="blocked-bar">
                 You blocked {active.name}.{' '}
@@ -1676,6 +1943,11 @@ function Chat({ me, onLogout, onSession }) {
               </div>
             ) : (
               <Composer
+                onSchedule={() => setShowSchedule(true)}
+                onCreatePoll={isGroup ? () => setShowPollModal(true) : undefined}
+                onCreateChecklist={isGroup ? () => setShowChecklistModal(true) : undefined}
+                silent={silent}
+                onToggleSilent={() => setSilent((v) => !v)}
                 mentionUsers={mentionUsers}
                 text={text}
                 onTextChange={onTextChange}
@@ -1766,6 +2038,56 @@ function Chat({ me, onLogout, onSession }) {
           onSave={(seconds) => setDisappearing(active, seconds)}
           onClose={() => setShowDisappearing(false)}
         />
+      )}
+      {selected && showSchedule && (
+        <ScheduleModal
+          chatName={active.name}
+          text={text}
+          onSchedule={scheduleMessage}
+          onClose={() => setShowSchedule(false)}
+        />
+      )}
+      {selected && showScheduledList && (
+        <ScheduledListModal
+          items={scheduled}
+          onCancel={cancelScheduled}
+          onClose={() => setShowScheduledList(false)}
+        />
+      )}
+      {isGroup && showPollModal && <PollModal onCreate={createPoll} onClose={() => setShowPollModal(false)} />}
+      {isGroup && showChecklistModal && (
+        <ChecklistModal onCreate={createChecklist} onClose={() => setShowChecklistModal(false)} />
+      )}
+      {remindMsg && (
+        <RemindModal
+          message={remindMsg}
+          onSave={(at) => saveReminder(remindMsg, at)}
+          onRemove={() => removeReminder(remindMsg)}
+          onClose={() => setRemindMsg(null)}
+        />
+      )}
+      {pinPrompt && (
+        <PinModal
+          mode={pinPrompt.mode}
+          hasPin={hasLockPin}
+          title={pinPrompt.title}
+          onSubmit={pinPrompt.onSubmit}
+          onClose={() => setPinPrompt(null)}
+        />
+      )}
+      {viewOnceUrl && <ViewOnceViewer url={viewOnceUrl} onClose={() => setViewOnceUrl(null)} />}
+      {reminderToast && (
+        <div className="reminder-toast" role="status">
+          <span>
+            🔔 <b>Reminder:</b> {shortText(reminderToast.message)}
+          </span>
+          <button type="button" onClick={() => openReminder(reminderToast)}>
+            Open
+          </button>
+          <button type="button" className="muted" onClick={() => setReminderToast(null)} aria-label="Dismiss">
+            ✕
+          </button>
+        </div>
       )}
       {infoMsg && <MessageInfoModal message={infoMsg} onClose={() => setInfoMsg(null)} />}
       {showProfile && (
