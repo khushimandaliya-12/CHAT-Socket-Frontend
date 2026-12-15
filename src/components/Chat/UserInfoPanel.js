@@ -1,5 +1,7 @@
 import Avatar from './Avatar';
 import { timerLabel } from '../../utils/disappearing';
+import { activeStatus, statusLabel } from '../../utils/status';
+import { formatBirthday } from '../../utils/birthday';
 
 // Private chat ma samne vala ni mahiti: photo, about, ane Mute / Archive / Block
 // (Block no confirm Chat.js na toggleBlock ma j che, etle ⋮ menu ane aa panel banne sarkha chale.)
@@ -32,6 +34,21 @@ function UserInfoPanel({
       <div className="media-body">
         <h4 className="panel-title">About</h4>
         <p className="about-text">{user.about || 'Nothing written yet'}</p>
+        {user.birthday_day && (
+          <>
+            <h4 className="panel-title">Birthday</h4>
+            <p className="about-text">
+              🎂 {formatBirthday(user.birthday_day)}
+              {user.birthday_today && ' · Today! 🎉'}
+            </p>
+          </>
+        )}
+        {activeStatus(user) && (
+          <>
+            <h4 className="panel-title">Status</h4>
+            <p className="about-text">{statusLabel(activeStatus(user))}</p>
+          </>
+        )}
 
         <div className="settings-list">
           <label className="setting-row">

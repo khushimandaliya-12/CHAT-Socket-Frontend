@@ -9,6 +9,7 @@ import MessageFile from './MessageFile';
 import RichText from './RichText';
 import PollCard from './PollCard';
 import ChecklistCard from './ChecklistCard';
+import EventCard from './EventCard';
 import ViewOnceBubble from './ViewOnceBubble';
 import {
   CopyIcon,
@@ -77,6 +78,8 @@ function MessageItem({
   onAddChecklistItem, // (message, text) => checklist ma navu item
   onRemind, // (message) => "Remind me" popup
   onOpenViewOnce, // (message) => view once photo ek vaar kholo
+  onReplayEffect, // (effect) => 🎉 effect fari chalavo
+  onRsvp, // (message, 'going' | 'maybe' | 'no' | null) => plan ma maro javab
 }) {
   const [menu, setMenu] = useState(null); // null | 'react' | 'more'
   const [openUp, setOpenUp] = useState(true); // menu upar khule ke niche (jagya pramane)
@@ -84,7 +87,7 @@ function MessageItem({
   const deleted = Boolean(m.deleted_at);
   // Fakt 1-6 emoji hoy (bijo text, file, reply nahi) to bubble vagar mota emoji batavo
   const emojiOnly =
-    !deleted && !m.file_url && !m.media && !m.poll && !m.checklist && !m.view_once && !m.reply_to && !m.forwarded && isEmojiOnly(m.text);
+    !deleted && !m.file_url && !m.media && !m.poll && !m.checklist && !m.event && !m.view_once && !m.reply_to && !m.forwarded && isEmojiOnly(m.text);
   // Fakt GIF / sticker (lakhan vagar): bubble vagar, saaf dekhay
   const mediaOnly = !deleted && !!m.media && !m.text;
   const emojiList = emojiOnly ? splitEmojis(m.text) : [];
@@ -154,6 +157,7 @@ function MessageItem({
         ) : (
           <>
             {m.forwarded && <div className="forwarded-label">↪ Forwarded</div>}
+            {m.auto_reply && <div className="forwarded-label">🤖 Auto-reply</div>}
             {m.reply_to && (
               <button type="button" className="reply-quote" onClick={() => onJumpTo(m.reply_to.id)}>
                 <b>{m.reply_to.sender_id === me.id ? 'You' : m.reply_to.sender_name}</b>
@@ -166,7 +170,9 @@ function MessageItem({
             ) : (
               <MessageFile message={m} onOpenImage={onOpenImage} />
             )}
-            {m.checklist ? (
+            {m.event ? (
+              <EventCard event={m.event} me={me} nameOf={nameOf} onRsvp={(status) => onRsvp(m, status)} />
+            ) : m.checklist ? (
               <ChecklistCard
                 checklist={m.checklist}
                 me={me}
@@ -219,6 +225,19 @@ function MessageItem({
             </span>
           )}
           {m.edited_at && !deleted && <span className="edited-label">edited</span>}
+          {m.effect && !deleted && (
+            <button
+              type="button"
+              className="meta-icon effect-replay"
+              title="Replay effect"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReplayEffect(m.effect);
+              }}
+            >
+              ✨
+            </button>
+          )}
           {m.silent && !deleted && (
             <span className="meta-icon" title="Sent silently (no notification)">
               🤫
@@ -326,12 +345,12 @@ function MessageItem({
                   <CopyIcon /> Copy
                 </button>
               )}
-              {canEdit && !m.poll && !m.checklist && (
+              {canEdit && !m.poll && !m.checklist && !m.event && (
                 <button type="button" onClick={run(onEdit)}>
                   <EditIcon /> Edit
                 </button>
               )}
-              {!m.poll && !m.checklist && !m.view_once && (
+              {!m.poll && !m.checklist && !m.event && !m.view_once && (
                 <button type="button" onClick={run(onForward)}>
                   <ForwardIcon /> Forward
                 </button>

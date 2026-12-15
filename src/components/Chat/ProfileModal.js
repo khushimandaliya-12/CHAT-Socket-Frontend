@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch, apiUpload } from '../../services/api';
 import Avatar from './Avatar';
 
-// Mari profile: photo badlo / kadho ane "about" lakho
+// Mari profile: photo badlo / kadho, "about" ane 🎂 birthday
 function ProfileModal({ profile, onClose, onSaved }) {
   const [about, setAbout] = useState(profile?.about || '');
+  const [birthday, setBirthday] = useState(profile?.birthday || ''); // "YYYY-MM-DD"
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileRef = useRef(null);
@@ -37,7 +38,7 @@ function ProfileModal({ profile, onClose, onSaved }) {
 
   const saveAbout = (e) => {
     e.preventDefault();
-    run(() => apiFetch('/users/me', { method: 'PATCH', body: { about } }), true);
+    run(() => apiFetch('/users/me', { method: 'PATCH', body: { about, birthday: birthday || null } }), true);
   };
 
   return (
@@ -81,6 +82,16 @@ function ProfileModal({ profile, onClose, onSaved }) {
             onChange={(e) => setAbout(e.target.value)}
             maxLength={200}
             placeholder="e.g. Busy 📚"
+          />
+        </label>
+
+        <label className="field">
+          <span>🎂 Birthday (others see only day & month)</span>
+          <input
+            type="date"
+            value={birthday}
+            max={new Date().toISOString().slice(0, 10)}
+            onChange={(e) => setBirthday(e.target.value)}
           />
         </label>
 

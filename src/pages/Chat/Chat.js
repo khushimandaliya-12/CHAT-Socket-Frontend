@@ -32,6 +32,13 @@ import ChecklistModal from '../../components/Chat/ChecklistModal';
 import RemindModal from '../../components/Chat/RemindModal';
 import PinModal from '../../components/Chat/PinModal';
 import ViewOnceViewer from '../../components/Chat/ViewOnceViewer';
+import EffectOverlay from '../../components/Chat/EffectOverlay';
+import EventModal from '../../components/Chat/EventModal';
+import StatusModal from '../../components/Chat/StatusModal';
+import DoodleModal from '../../components/Chat/DoodleModal';
+import { activeStatus, statusLabel } from '../../utils/status';
+import { firstTimeToday, isBirthdayToday } from '../../utils/birthday';
+import { autoEffect, reducedMotion } from '../../utils/effects';
 import { timerLabel } from '../../utils/disappearing';
 import { loadWallpapers, saveWallpapers } from '../../utils/wallpaper';
 import { SearchIcon, BackIcon } from '../../components/Chat/Icons';
@@ -111,6 +118,10 @@ function Chat({ me, onLogout, onSession }) {
   const [showScheduledList, setShowScheduledList] = useState(false);
   const [showPollModal, setShowPollModal] = useState(false);
   const [showChecklistModal, setShowChecklistModal] = useState(false);
+  const [showEventModal, setShowEventModal] = useState(false);
+  const [showStatus, setShowStatus] = useState(false); // 😊 "Set status" popup
+  const [showDoodle, setShowDoodle] = useState(false); // ✏️ doodle popup
+  const [birthdayToast, setBirthdayToast] = useState(null); // 🎂 aaje kona birthday: { users, mine }
   // ---------- Silent / view once / reminder / chat lock ----------
   const [silent, setSilent] = useState(false); // 🤫 chalu: aa chat ma have na message notification vagar
   const [viewOnceUrl, setViewOnceUrl] = useState(null); // khuli view once photo (blob URL)
@@ -119,6 +130,11 @@ function Chat({ me, onLogout, onSession }) {
   const [hasLockPin, setHasLockPin] = useState(false); // chat lock PIN banavelo che?
   const [pinPrompt, setPinPrompt] = useState(null); // PIN popup: { mode, title, onSubmit }
   const [showLocked, setShowLocked] = useState(false); // locked chats ni yaadi (PIN pachhi)
+  // ---------- 🎉 Message effect ----------
+  const [effect, setEffect] = useState(null); // have pachhi na message sathe kayu effect (✨ menu)
+  const [playingEffect, setPlayingEffect] = useState(null); // atyare chaltu animation: { id, effect }
+  // "Ochhu animation" setting chalu hoy to nahi. id = e j effect fari aave to pan fari chale
+  const playEffect = (name) => name && !reducedMotion() && setPlayingEffect({ id: Date.now(), effect: name });
   // ---------- Chat ma search ----------
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -381,6 +397,7 @@ function Chat({ me, onLogout, onSession }) {
           return [...old, msg];
         });
         if (msg.sender_id !== me.id) markSeen(); // bija no message, chat khuli che -> seen
+        if (msg.effect && msg.sender_id !== me.id && !document.hidden) playEffect(msg.effect); // 🎉
       }
 
       // ---------- NOTIFICATION ----------
@@ -530,6 +547,23 @@ function Chat({ me, onLogout, onSession }) {
       }
     };
     socket.on('reminder', onReminder);
+    // 📅 Plan ma koi e Going / Maybe / No kahyu
+    const onEventUpdated = ({ message_id, event }) =>
+      setMessages((old) => old.map((m) => (m.id === message_id ? { ...m, event } : m)));
+    socket.on('event_updated', onEventUpdated);
+    // 📅 Plan 1 kalak ma sharu thay che: reminder jevi j patti + popup
+    const onEventReminder = ({ message, chat }) => {
+      setReminderToast({ message, chat, label: 'Starting in 1 hour' });
+      if (window.Notification?.permission === 'granted') {
+        const n = new Notification('📅 Starting in 1 hour', { body: message.event?.title || '', tag: `event_${message.id}` });
+        n.onclick = () => {
+          window.focus();
+          openReminderRef.current?.({ message, chat });
+          n.close();
+        };
+      }
+    };
+    socket.on('event_reminder', onEventReminder);
 
     loadUsers();
     loadGroups();
@@ -565,6 +599,8 @@ function Chat({ me, onLogout, onSession }) {
       socket.off('poll_updated', onPollUpdated);
       socket.off('checklist_updated', onChecklistUpdated);
       socket.off('reminder', onReminder);
+      socket.off('event_updated', onEventUpdated);
+      socket.off('event_reminder', onEventReminder);
       socket.off('reaction_added', onReaction);
       socket.off('message_error', onMessageError);
     };
@@ -592,6 +628,34 @@ function Chat({ me, onLogout, onSession }) {
       saveWallpapers(next);
       return next;
     });
+
+  // ---------- 🎂 Birthday: aaje kono janmdivas? (roj ek j vaar patti) ----------
+  const birthdayIds = users.filter((u) => u.birthday_today).map((u) => u.id).join(',');
+  useEffect(() => {
+    const today = users.filter((u) => u.birthday_today && firstTimeToday(`bday-wish:${u.id}`));
+    if (today.length) setBirthdayToast((t) => ({ ...t, users: today }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [birthdayIds]);
+  // Maro potano birthday: confetti + shubhechha (aaje ek vaar)
+  useEffect(() => {
+    if (isBirthdayToday(profile?.birthday) && firstTimeToday('bday-mine')) {
+      setBirthdayToast((t) => ({ ...t, mine: true }));
+      playEffect('confetti');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.birthday]);
+  // Birthday vala ni chat kholi -> confetti (aaje ek vaar)
+  useEffect(() => {
+    const u = selected?.type === 'user' && users.find((x) => x.id === selected.id);
+    if (u?.birthday_today && firstTimeToday(`bday-chat:${u.id}`)) playEffect('confetti');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.key]);
+  // "Wish" -> chat kholo ane shubhechha taiyar (mokalta confetti jate)
+  const wishBirthday = (u) => {
+    setBirthdayToast(null);
+    openChat({ ...u, type: 'user', key: chatKey('user', u.id) });
+    setTimeout(() => setText(`Happy birthday ${u.name}! 🎂🎉`), 0);
+  };
 
   // Starred mathi chat kholi hoy to message aavya pachhi e message par jao
   useEffect(() => {
@@ -666,8 +730,11 @@ function Chat({ me, onLogout, onSession }) {
       setShowScheduledList(false);
       setShowPollModal(false);
       setShowChecklistModal(false);
+      setShowEventModal(false);
+      setShowDoodle(false);
       setSilent(false);
       setRemindMsg(null);
+      setEffect(null);
       setReplyTo(null);
       setEditing(null);
       setSearchOpen(false);
@@ -865,9 +932,14 @@ function Chat({ me, onLogout, onSession }) {
     setReplyTo(null);
     stopTyping();
 
+    // Effect: pasand karelu, nahi to lakhan mathi jate (happy birthday -> confetti). Mokalnar ne pan turant dekhay.
+    const chosenEffect = effect || autoEffect(caption);
+    setEffect(null);
+    playEffect(chosenEffect);
+
     // Text j hoy to sidhu mokalo
     if (!items.length) {
-      emitMessage(chat, { text: caption, reply_to_id: replyId, silent });
+      emitMessage(chat, { text: caption, reply_to_id: replyId, silent, effect: chosenEffect });
       return;
     }
 
@@ -884,6 +956,7 @@ function Chat({ me, onLogout, onSession }) {
           file: uploaded,
           reply_to_id: captionSent ? null : replyId,
           silent,
+          effect: captionSent ? null : chosenEffect, // effect pehli file (caption) sathe j
           view_once: chat.type === 'user' && Boolean(item.viewOnce), // ① fakt private chat ma photo
         });
         captionSent = true;
@@ -1099,6 +1172,49 @@ function Chat({ me, onLogout, onSession }) {
       });
     });
   const ackError = (res) => res?.error && setFileError(res.error);
+
+  // ---------- ✏️ Doodle: doreli photo upload kari ne mokalo. Bhool hoy to lakhan pachhu (popup ma) ----------
+  const sendDoodle = async (file) => {
+    const chat = selected;
+    try {
+      const uploaded = await apiUpload('/users/upload', file);
+      emitMessage(chat, { text: '', file: uploaded, silent });
+      return null;
+    } catch (err) {
+      if (err.status === 401) onLogout();
+      return err.message;
+    }
+  };
+
+  // ---------- 😊 Status + auto-reply ----------
+  const saveStatus = async (body) => {
+    try {
+      const saved = await apiFetch('/users/me/status', { method: 'PUT', body });
+      setProfile((p) => ({ ...p, ...saved }));
+      return null;
+    } catch (err) {
+      return err.message;
+    }
+  };
+  const clearStatus = async () => {
+    try {
+      const saved = await apiFetch('/users/me/status', { method: 'DELETE' });
+      setProfile((p) => ({ ...p, ...saved }));
+      return null;
+    } catch (err) {
+      return err.message;
+    }
+  };
+
+  // ---------- 📅 Group plan ----------
+  const createEvent = (plan) =>
+    new Promise((resolve) => {
+      socket.timeout(10000).emit('create_event', { group_id: selected.id, ...plan }, (err, res) => {
+        if (err) resolve('Server did not respond. Please try again.');
+        else resolve(res?.error || null);
+      });
+    });
+  const rsvpEvent = (m, status) => socket.emit('rsvp_event', { message_id: m.id, status }, ackError);
   const toggleChecklistItem = (m, item, done) =>
     socket.emit('toggle_checklist_item', { message_id: m.id, item_id: item.id, done }, ackError);
   const addChecklistItem = (m, text) => socket.emit('add_checklist_item', { message_id: m.id, text }, ackError);
@@ -1438,10 +1554,15 @@ function Chat({ me, onLogout, onSession }) {
       {/* Dabi baju: chats */}
       <aside className="sidebar">
         <div className="sidebar-head">
-          <button type="button" className="me-btn" onClick={() => setShowProfile(true)} title="My profile">
-            <Avatar name={me.name} url={profile?.avatar_url} size="sm" />
-            <b>{me.name}</b>
-          </button>
+          <div className="me-wrap">
+            <button type="button" className="me-btn" onClick={() => setShowProfile(true)} title="My profile">
+              <Avatar name={me.name} url={profile?.avatar_url} size="sm" />
+              <b>{me.name}</b>
+            </button>
+            <button type="button" className="my-status" onClick={() => setShowStatus(true)} title="Set status">
+              {statusLabel(activeStatus(profile)) || '😊 Set status'}
+            </button>
+          </div>
           <div className="sidebar-actions">
             <button className="icon-only calls-btn" onClick={() => setShowCalls(true)} title="Call history">
               📞
@@ -1463,6 +1584,15 @@ function Chat({ me, onLogout, onSession }) {
                     }}
                   >
                     👤 Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowStatus(true);
+                    }}
+                  >
+                    😊 Set status
                   </button>
                   <button
                     type="button"
@@ -1617,7 +1747,19 @@ function Chat({ me, onLogout, onSession }) {
               />
               <div className="user-info">
                 <div className="user-row">
-                  <span className="user-name">{c.name}</span>
+                  <span className="user-name">
+                    {c.name}
+                    {c.birthday_today && (
+                      <span className="list-status" title="Birthday today!">
+                        🎂
+                      </span>
+                    )}
+                    {activeStatus(c) && (
+                      <span className="list-status" title={statusLabel(activeStatus(c))}>
+                        {activeStatus(c).emoji || '💬'}
+                      </span>
+                    )}
+                  </span>
                   {c.type === 'group' && groupCallApi.activeCalls[c.id] && (
                     <span className="live-call" title="Call in progress">
                       📞 {groupCallApi.activeCalls[c.id].participants.length}
@@ -1677,6 +1819,11 @@ function Chat({ me, onLogout, onSession }) {
               >
                 <b>
                   {active.name} {active.muted && <span className="muted-icon">🔕</span>}
+                  {active.birthday_today && (
+                    <span className="muted-icon" title="Birthday today!">
+                      🎂
+                    </span>
+                  )}
                   {active.disappear_seconds > 0 && (
                     <span className="muted-icon" title={`Disappearing messages: ${timerLabel(active.disappear_seconds)}`}>
                       ⏳
@@ -1694,6 +1841,7 @@ function Chat({ me, onLogout, onSession }) {
                 ) : (
                   <small className={online.has(selected.id) ? 'status online' : 'status'}>
                     {online.has(selected.id) ? 'online' : lastSeenText(active.last_seen)}
+                    {activeStatus(active) && <span className="head-status"> · {statusLabel(activeStatus(active))}</span>}
                   </small>
                 )}
               </div>
@@ -1875,6 +2023,8 @@ function Chat({ me, onLogout, onSession }) {
                     onAddChecklistItem={addChecklistItem}
                     onRemind={setRemindMsg}
                     onOpenViewOnce={openViewOnce}
+                    onReplayEffect={playEffect}
+                    onRsvp={rsvpEvent}
                     onCopy={copyText}
                     onRetry={retryMessage}
                     onDiscard={discardMessage}
@@ -1946,8 +2096,12 @@ function Chat({ me, onLogout, onSession }) {
                 onSchedule={() => setShowSchedule(true)}
                 onCreatePoll={isGroup ? () => setShowPollModal(true) : undefined}
                 onCreateChecklist={isGroup ? () => setShowChecklistModal(true) : undefined}
+                onCreateEvent={isGroup ? () => setShowEventModal(true) : undefined}
+                onDoodle={() => setShowDoodle(true)}
                 silent={silent}
                 onToggleSilent={() => setSilent((v) => !v)}
+                effect={effect}
+                onEffectChange={setEffect}
                 mentionUsers={mentionUsers}
                 text={text}
                 onTextChange={onTextChange}
@@ -2058,6 +2212,11 @@ function Chat({ me, onLogout, onSession }) {
       {isGroup && showChecklistModal && (
         <ChecklistModal onCreate={createChecklist} onClose={() => setShowChecklistModal(false)} />
       )}
+      {isGroup && showEventModal && <EventModal onCreate={createEvent} onClose={() => setShowEventModal(false)} />}
+      {selected && showDoodle && <DoodleModal onSend={sendDoodle} onClose={() => setShowDoodle(false)} />}
+      {showStatus && (
+        <StatusModal profile={profile || me} onSave={saveStatus} onClear={clearStatus} onClose={() => setShowStatus(false)} />
+      )}
       {remindMsg && (
         <RemindModal
           message={remindMsg}
@@ -2075,11 +2234,37 @@ function Chat({ me, onLogout, onSession }) {
           onClose={() => setPinPrompt(null)}
         />
       )}
+      {playingEffect && (
+        <EffectOverlay key={playingEffect.id} effect={playingEffect.effect} onDone={() => setPlayingEffect(null)} />
+      )}
       {viewOnceUrl && <ViewOnceViewer url={viewOnceUrl} onClose={() => setViewOnceUrl(null)} />}
+      {birthdayToast && (
+        <div className="reminder-toast birthday-toast" role="status">
+          <span>
+            {birthdayToast.mine ? (
+              <b>🎂 Happy birthday, {me.name}! 🎉</b>
+            ) : (
+              <>
+                🎂 Today is <b>{birthdayToast.users.map((u) => u.name).join(', ')}</b>&apos;s birthday!
+              </>
+            )}
+          </span>
+          {!birthdayToast.mine &&
+            birthdayToast.users.slice(0, 2).map((u) => (
+              <button key={u.id} type="button" onClick={() => wishBirthday(u)}>
+                Wish {birthdayToast.users.length > 1 ? u.name : ''}
+              </button>
+            ))}
+          <button type="button" className="muted" onClick={() => setBirthdayToast(null)} aria-label="Dismiss">
+            ✕
+          </button>
+        </div>
+      )}
       {reminderToast && (
         <div className="reminder-toast" role="status">
           <span>
-            🔔 <b>Reminder:</b> {shortText(reminderToast.message)}
+            {reminderToast.label ? '📅' : '🔔'} <b>{reminderToast.label || 'Reminder'}:</b>{' '}
+            {reminderToast.message.event?.title || shortText(reminderToast.message)}
           </span>
           <button type="button" onClick={() => openReminder(reminderToast)}>
             Open

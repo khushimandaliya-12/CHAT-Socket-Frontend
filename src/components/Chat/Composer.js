@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MAX_FILES } from '../../config';
 import { formatDuration } from '../../utils/file';
 import EmojiPicker from './EmojiPicker';
+import { EFFECTS } from '../../utils/effects';
 import { AttachIcon, EmojiIcon, ImageIcon, MicIcon, SendIcon, TrashIcon } from './Icons';
 
 // Niche no message box: [ Message lakho...   😊 📎 🖼️ 🎤 | ➤ ]
@@ -25,10 +26,29 @@ function Composer({
   onSchedule, // ⏰ lakhelo text pachhi mokalo (popup khole)
   onCreatePoll, // 📊 group poll (fakt group ma aapvanu, nahi to button nahi)
   onCreateChecklist, // ✅ group checklist (fakt group ma)
+  onCreateEvent, // 📅 group plan (fakt group ma)
+  onDoodle, // ✏️ chitra dori ne mokalo
   silent, // 🤫 chalu: have pachhi na message notification vagar
   onToggleSilent,
+  effect, // ✨ have pachhi na message sathe aakhi screen animation (null = nahi)
+  onEffectChange, // (key | null) => void
 }) {
   const [showEmoji, setShowEmoji] = useState(false);
+  const [showEffects, setShowEffects] = useState(false);
+  const effectRef = useRef(null);
+  // Effect menu: bahar click ke Esc thi bandh
+  useEffect(() => {
+    if (!showEffects) return undefined;
+    const onDown = (e) => !effectRef.current?.contains(e.target) && setShowEffects(false);
+    const onKey = (e) => e.key === 'Escape' && setShowEffects(false);
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showEffects]);
+  const chosenEffect = EFFECTS.find((e) => e.key === effect);
   // @mention: cursor pehla "@lakhan" hoy to e lakhan (null = list bandh)
   const [mention, setMention] = useState(null);
   const [mentionIndex, setMentionIndex] = useState(0);
@@ -209,6 +229,42 @@ function Composer({
             >
               <MicIcon />
             </button>
+            {onEffectChange && (
+              // Menu button ni baju j khule (span relative)
+              <span className="effect-wrap" ref={effectRef}>
+                <button
+                  type="button"
+                  className={'composer-icon' + (effect ? ' on' : '')}
+                  onClick={() => setShowEffects((v) => !v)}
+                  aria-expanded={showEffects}
+                  title={chosenEffect ? `Effect: ${chosenEffect.label} (click to change)` : 'Send with effect'}
+                >
+                  {chosenEffect ? chosenEffect.icon : '✨'}
+                </button>
+                {showEffects && (
+                  <div className="effect-picker" role="menu">
+                    <small>Send with effect</small>
+                    {EFFECTS.map((e) => (
+                      <button
+                        key={e.key}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={effect === e.key}
+                        className={effect === e.key ? 'on' : ''}
+                        onClick={() => {
+                          onEffectChange(effect === e.key ? null : e.key); // e j fari dabavo = bandh
+                          setShowEffects(false);
+                          inputRef.current?.focus();
+                        }}
+                      >
+                        <span>{e.icon}</span>
+                        {e.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </span>
+            )}
             {onToggleSilent && (
               <button
                 type="button"
@@ -220,8 +276,36 @@ function Composer({
                 🤫
               </button>
             )}
+            {onDoodle && (
+              <button
+                type="button"
+                className="composer-icon"
+                onClick={onDoodle}
+                disabled={uploading}
+                title="Doodle (draw)"
+              >
+                ✏️
+              </button>
+            )}
+            {onCreateEvent && (
+              <button
+                type="button"
+                className="composer-icon"
+                onClick={onCreateEvent}
+                disabled={uploading}
+                title="Plan / event"
+              >
+                📅
+              </button>
+            )}
             {onCreateChecklist && (
-              <button type="button" className="composer-icon" onClick={onCreateChecklist} disabled={uploading} title="Checklist">
+              <button
+                type="button"
+                className="composer-icon"
+                onClick={onCreateChecklist}
+                disabled={uploading}
+                title="Checklist"
+              >
                 ✅
               </button>
             )}
