@@ -7,6 +7,9 @@ const when = (d) => new Date(d).toLocaleString([], { dateStyle: 'medium', timeSt
 const ACTIONS = {
   login: '✅ Login',
   login_failed: '❌ Wrong password',
+  account_locked: '🔒 Account locked',
+  forgot_password: '🔑 Password reset (by email code)',
+  email_verified: '📧 Email verified',
   register: '🆕 Registered',
   ban: '⛔ Ban',
   unban: '♻️ Unban',
@@ -22,7 +25,7 @@ const ACTIONS = {
   file_cleanup: '🧹 File cleanup',
   settings: '⚙️ Settings changed',
 };
-const FILTERS = ['', 'login', 'login_failed', 'register', 'ban', 'reset_password', 'settings'];
+const FILTERS = ['', 'login', 'login_failed', 'account_locked', 'register', 'ban', 'reset_password', 'settings'];
 
 // 📜 Activity log: kone, kyare, shu karyu (chhella 300)
 function AdminLogs() {
@@ -61,7 +64,7 @@ function AdminLogs() {
             </thead>
             <tbody>
               {data.map((l) => (
-                <tr key={l.id} className={l.action === 'login_failed' ? 'warn' : ''}>
+                <tr key={l.id} className={['login_failed', 'account_locked'].includes(l.action) ? 'warn' : ''}>
                   <td>{when(l.created_at)}</td>
                   <td>{l.user_name || '—'}</td>
                   <td>{ACTIONS[l.action] || l.action}</td>

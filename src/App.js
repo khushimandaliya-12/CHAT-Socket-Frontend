@@ -5,6 +5,7 @@ import AdminPanel from './pages/Admin/AdminPanel';
 import socket from './services/socket';
 import { getSession, saveSession, clearSession } from './utils/session';
 import './styles/App.css';
+import './styles/animations.css';
 
 function App() {
   // session = { user: { id, name }, token }. Refresh pachhi pan sessionStorage mathi pacho male.

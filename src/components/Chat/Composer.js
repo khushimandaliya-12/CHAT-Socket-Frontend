@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_FILES } from '../../config';
 import { formatDuration } from '../../utils/file';
+import ComposerMenu from './ComposerMenu';
 import EmojiPicker from './EmojiPicker';
 import { EFFECTS } from '../../utils/effects';
 import { AttachIcon, EmojiIcon, ImageIcon, MicIcon, SendIcon, TrashIcon } from './Icons';
 
-// Niche no message box: [ Message lakho...   😊 📎 🖼️ 🎤 | ➤ ]
+// Niche no message box: [ Message lakho...   😊 📎 🖼️ 🎤 ＋ | ➤ ]   (＋ = baki badha kaam, ComposerMenu.js)
 // Voice record chalu hoy tyare: [ 🗑️  ● Recording 0:05            ➤ ]
 function Composer({
   text,
@@ -34,20 +35,6 @@ function Composer({
   onEffectChange, // (key | null) => void
 }) {
   const [showEmoji, setShowEmoji] = useState(false);
-  const [showEffects, setShowEffects] = useState(false);
-  const effectRef = useRef(null);
-  // Effect menu: bahar click ke Esc thi bandh
-  useEffect(() => {
-    if (!showEffects) return undefined;
-    const onDown = (e) => !effectRef.current?.contains(e.target) && setShowEffects(false);
-    const onKey = (e) => e.key === 'Escape' && setShowEffects(false);
-    document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [showEffects]);
   const chosenEffect = EFFECTS.find((e) => e.key === effect);
   // @mention: cursor pehla "@lakhan" hoy to e lakhan (null = list bandh)
   const [mention, setMention] = useState(null);
@@ -171,6 +158,22 @@ function Composer({
       <input type="file" ref={fileRef} onChange={pick} multiple hidden />
       <input type="file" ref={mediaRef} onChange={pick} accept="image/*,video/*" multiple hidden />
 
+      {/* Chalu kareli setting hammesha dekhay (menu bandh hoy to pan), ✕ thi bandh */}
+      {!editing && (silent || chosenEffect) && (
+        <div className="composer-chips">
+          {silent && (
+            <button type="button" onClick={onToggleSilent} title="Turn off silent mode">
+              🤫 Silent <span>✕</span>
+            </button>
+          )}
+          {chosenEffect && (
+            <button type="button" onClick={() => onEffectChange(null)} title="Remove effect">
+              {chosenEffect.icon} {chosenEffect.label} <span>✕</span>
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="composer">
         <input
           ref={inputRef}
@@ -187,7 +190,7 @@ function Composer({
               : hasFiles
                 ? 'Add a caption (optional)...'
                 : silent
-                  ? 'Silent message (no notification)...'
+                  ? 'Silent message'
                   : 'Type a message'
           }
         />
@@ -204,7 +207,7 @@ function Composer({
           <>
             <button
               type="button"
-              className="composer-icon"
+              className="composer-icon composer-wide"
               onClick={() => fileRef.current.click()}
               disabled={uploading}
               title={`Attach files (up to ${MAX_FILES} at a time)`}
@@ -213,7 +216,7 @@ function Composer({
             </button>
             <button
               type="button"
-              className="composer-icon"
+              className="composer-icon composer-wide"
               onClick={() => mediaRef.current.click()}
               disabled={uploading}
               title="Photos & videos"
@@ -229,103 +232,25 @@ function Composer({
             >
               <MicIcon />
             </button>
-            {onEffectChange && (
-              // Menu button ni baju j khule (span relative)
-              <span className="effect-wrap" ref={effectRef}>
-                <button
-                  type="button"
-                  className={'composer-icon' + (effect ? ' on' : '')}
-                  onClick={() => setShowEffects((v) => !v)}
-                  aria-expanded={showEffects}
-                  title={chosenEffect ? `Effect: ${chosenEffect.label} (click to change)` : 'Send with effect'}
-                >
-                  {chosenEffect ? chosenEffect.icon : '✨'}
-                </button>
-                {showEffects && (
-                  <div className="effect-picker" role="menu">
-                    <small>Send with effect</small>
-                    {EFFECTS.map((e) => (
-                      <button
-                        key={e.key}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={effect === e.key}
-                        className={effect === e.key ? 'on' : ''}
-                        onClick={() => {
-                          onEffectChange(effect === e.key ? null : e.key); // e j fari dabavo = bandh
-                          setShowEffects(false);
-                          inputRef.current?.focus();
-                        }}
-                      >
-                        <span>{e.icon}</span>
-                        {e.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </span>
-            )}
-            {onToggleSilent && (
-              <button
-                type="button"
-                className={'composer-icon' + (silent ? ' on' : '')}
-                onClick={onToggleSilent}
-                aria-pressed={Boolean(silent)}
-                title={silent ? 'Silent mode on: messages go without notification' : 'Send silently (no notification)'}
-              >
-                🤫
-              </button>
-            )}
-            {onDoodle && (
-              <button
-                type="button"
-                className="composer-icon"
-                onClick={onDoodle}
-                disabled={uploading}
-                title="Doodle (draw)"
-              >
-                ✏️
-              </button>
-            )}
-            {onCreateEvent && (
-              <button
-                type="button"
-                className="composer-icon"
-                onClick={onCreateEvent}
-                disabled={uploading}
-                title="Plan / event"
-              >
-                📅
-              </button>
-            )}
-            {onCreateChecklist && (
-              <button
-                type="button"
-                className="composer-icon"
-                onClick={onCreateChecklist}
-                disabled={uploading}
-                title="Checklist"
-              >
-                ✅
-              </button>
-            )}
-            {onCreatePoll && (
-              <button type="button" className="composer-icon" onClick={onCreatePoll} disabled={uploading} title="Poll">
-                📊
-              </button>
-            )}
-            {/* Pachhi mokalo: fakt lakhan (file vagar) hoy tyare */}
-            {onSchedule && text.trim() && !hasFiles && (
-              <button
-                type="button"
-                className="composer-icon"
-                onClick={onSchedule}
-                disabled={uploading}
-                title="Schedule message (send later)"
-              >
-                ⏰
-              </button>
-            )}
+            <ComposerMenu
+              disabled={disabled || uploading}
+              onOpen={() => setShowEmoji(false)}
+              onAttach={() => fileRef.current.click()}
+              onPickMedia={() => mediaRef.current.click()}
+              onDoodle={onDoodle}
+              onCreatePoll={onCreatePoll}
+              onCreateChecklist={onCreateChecklist}
+              onCreateEvent={onCreateEvent}
+              onSchedule={onSchedule}
+              canSchedule={Boolean(text.trim()) && !hasFiles} // fakt lakhan, file vagar
+              silent={silent}
+              onToggleSilent={onToggleSilent}
+              effect={effect}
+              onEffectChange={(key) => {
+                onEffectChange(key);
+                inputRef.current?.focus();
+              }}
+            />
           </>
         )}
         <span className="composer-divider" />

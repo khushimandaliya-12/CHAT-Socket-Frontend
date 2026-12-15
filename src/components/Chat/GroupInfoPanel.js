@@ -151,7 +151,9 @@ function GroupInfoPanel({
           {members.map((m) => (
             <div key={m.id} className="member-row">
               <Avatar name={m.name} url={m.avatar_url} size="sm" online={online.has(m.id)} />
-              <span className="member-name">{m.id === me.id ? 'You' : m.name}</span>
+              <span className="member-name">
+                {m.id === me.id ? 'You' : m.name} <small className="user-handle">@{m.username}</small>
+              </span>
               {m.role === 'admin' && <span className="role-badge">Admin</span>}
               {isAdmin && m.id !== me.id && (
                 <span className="member-menu-wrap">

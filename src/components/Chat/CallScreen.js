@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useDraggable from '../../hooks/useDraggable';
 import Avatar from './Avatar';
 import { HangUpIcon, MicIcon, MicOffIcon, PhoneIcon, VideoIcon, VideoOffIcon } from './Icons';
 
@@ -11,16 +12,56 @@ function MediaEl({ stream, kind = 'video', ...props }) {
   return kind === 'audio' ? <audio ref={ref} autoPlay /> : <video ref={ref} autoPlay playsInline {...props} />;
 }
 
+// Banne video: motu (aakhi screen) + nanu (khune, khasedi shakay).
+// Nana par tap -> banne ni jagya badlay. <video> e j rahe che, fakt class badlay che, etle awaaj atke nahi.
+function CallVideos({ localStream, remoteStream, cameraOff, calling, floorRef }) {
+  const [swapped, setSwapped] = useState(false);
+  const canSwap = !!(localStream && remoteStream);
+  const mineIsBig = canSwap && swapped;
+  const swap = () => canSwap && setSwapped((v) => !v);
+  const { dragging, props: dragProps } = useDraggable({ enabled: !calling, floorRef, onTap: swap });
+
+  const small = {
+    className: 'call-small' + (calling ? '' : ' movable') + (dragging ? ' dragging' : ''),
+    ...dragProps,
+    ...(canSwap && {
+      role: 'button',
+      tabIndex: 0,
+      'aria-label': 'Swap videos',
+      onKeyDown: (e) => e.key === 'Enter' && swap(),
+    }),
+  };
+  const big = { className: 'call-big' };
+
+  return (
+    <>
+      {remoteStream && (
+        <div {...(mineIsBig ? small : big)}>
+          <MediaEl stream={remoteStream} />
+        </div>
+      )}
+      {localStream && (
+        <div {...(mineIsBig ? big : small)}>
+          {/* Maru video aaynani jem ultu */}
+          <MediaEl stream={localStream} muted className={'mirror' + (cameraOff ? ' off' : '')} />
+          {cameraOff && <span>Camera off</span>}
+        </div>
+      )}
+    </>
+  );
+}
+
 // 75 sec -> "01:15"
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
 // Call ni aakhi screen (STEP 5 + 6)
 //   ringing  -> aavto call: Accept / Decline
 //   calling  -> me call karyo: "Calling..." + Cancel
-//   connecting / active -> video (motu samne nu, nanu maru) athva awaaj (avatar) + buttons
+//   connecting / active -> video (motu samne nu, nanu maru; tap thi adla-badli) athva awaaj (avatar) + buttons
 function CallScreen({ c, peer }) {
   const { call, localStream, remoteStream, muted, cameraOff } = c;
   const [seconds, setSeconds] = useState(0);
+  const controlsRef = useRef(null);
 
   // Vaat chalu thay pachhi samay gano
   useEffect(() => {
@@ -44,8 +85,15 @@ function CallScreen({ c, peer }) {
 
   return (
     <div className={`call-screen ${isVideo ? 'video' : 'audio'} ${call.status}`} role="dialog" aria-label="Call">
-      {/* Samne nu video (motu) */}
-      {showVideos && remoteStream && <MediaEl stream={remoteStream} className="call-remote" />}
+      {showVideos && (
+        <CallVideos
+          localStream={localStream}
+          remoteStream={remoteStream}
+          cameraOff={cameraOff}
+          calling={call.status === 'calling'}
+          floorRef={controlsRef}
+        />
+      )}
       {/* Voice call ma fakt awaaj */}
       {!isVideo && remoteStream && <MediaEl stream={remoteStream} kind="audio" />}
 
@@ -62,16 +110,8 @@ function CallScreen({ c, peer }) {
         <p>{statusText}</p>
       </div>
 
-      {/* Maru video (nanu, khune) - aaynani jem ultu */}
-      {showVideos && localStream && (
-        <div className={'call-local' + (cameraOff ? ' off' : '')}>
-          <MediaEl stream={localStream} muted />
-          {cameraOff && <span>Camera off</span>}
-        </div>
-      )}
-
       {/* Buttons */}
-      <div className="call-controls">
+      <div className="call-controls" ref={controlsRef}>
         {call.status === 'ringing' ? (
           <>
             <button type="button" className="call-btn decline" onClick={c.rejectCall} title="Decline">

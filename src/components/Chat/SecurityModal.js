@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../services/api';
+import EmailSettings from '../Auth/EmailSettings';
+import PasswordInput from '../Auth/PasswordInput';
+import PasswordStrength from '../Auth/PasswordStrength';
+import { passwordStrength } from '../../utils/password';
 
-// Suraksha: password badlo / bija badha device mathi logout.
+// Suraksha: recovery email / password badlo / bija badha device mathi logout.
 // Banne pachhi server navo token aape -> aa device logged in rahe (onSession), bija device turant logout.
-function SecurityModal({ onClose, onSession }) {
+function SecurityModal({ profile, onProfile, onClose, onSession }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -36,7 +40,7 @@ function SecurityModal({ onClose, onSession }) {
 
   const changePassword = (e) => {
     e.preventDefault();
-    if (next.length < 8) return setError('New password must be at least 8 characters');
+    if (!passwordStrength(next)) return setError('Please choose a stronger password');
     if (next !== confirm) return setError('New passwords do not match');
     run(
       () => apiFetch('/auth/change-password', { method: 'POST', body: { current_password: current, new_password: next } }),
@@ -59,19 +63,24 @@ function SecurityModal({ onClose, onSession }) {
           </button>
         </div>
 
+        <EmailSettings profile={profile} onProfile={onProfile} />
+
+        <div className="security-divider" />
+
         <form className="security-form" onSubmit={changePassword}>
           <h4 className="panel-title">Change password</h4>
           <label className="field">
             <span>Current password</span>
-            <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+            <PasswordInput value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
           </label>
           <label className="field">
-            <span>New password (min 8)</span>
-            <input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={8} required />
+            <span>New password</span>
+            <PasswordInput value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required />
           </label>
+          <PasswordStrength password={next} />
           <label className="field">
             <span>Confirm new password</span>
-            <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
+            <PasswordInput value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
           </label>
           <button type="submit" className="btn-primary" disabled={busy}>
             {busy ? 'Please wait...' : 'Change password'}

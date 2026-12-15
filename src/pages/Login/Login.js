@@ -1,91 +1,58 @@
 import { useState } from 'react';
-import { apiFetch } from '../../services/api';
+import LoginBackdrop from '../../components/Auth/LoginBackdrop';
+import CredentialsForm from './CredentialsForm';
+import VerifyEmail from './VerifyEmail';
+import ForgotPassword from './ForgotPassword';
 
-// Be mode: "login" (juno user) ane "register" (navo user). Safal thay to onLogin({ user, token })
+const EMPTY = { name: '', username: '', email: '', password: '', confirm: '' };
+
+// Login thata pehla ni badhi screen: 'login' | 'register' | 'verify' (email code) | 'forgot'
+// Safal thay to onLogin({ user, token })
 function Login({ onLogin }) {
-  const [mode, setMode] = useState('login');
-  const [name, setName] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [view, setView] = useState('login');
+  const [form, setForm] = useState(EMPTY); // ahi rakhyu che jethi "Go back" par bharelu na jaay
+  const [ticket, setTicket] = useState(null);
+  const [notice, setNotice] = useState('');
 
-  const isRegister = mode === 'register';
-
-  const switchMode = () => {
-    setMode(isRegister ? 'login' : 'register');
-    setError('');
-    setPassword('');
-    setConfirm('');
+  const show = (next) => {
+    setView(next);
+    setNotice('');
+    setForm((old) => ({ ...old, password: '', confirm: '' }));
   };
 
-  const submit = async (e) => {
-    e.preventDefault();
-    setError('');
-
-    // Register vakhte password be vaar lakhavo, jethi typing ni bhool na thay
-    if (isRegister) {
-      if (password.length < 8) return setError('Password must be at least 8 characters');
-      if (password !== confirm) return setError("Passwords don't match");
-    }
-
-    setLoading(true);
-    try {
-      const data = await apiFetch(`/auth/${mode}`, { method: 'POST', body: { name, password } });
-      onLogin(data); // { user: { id, name }, token }
-    } catch (err) {
-      // err.status nathi = server sudhi request j na pahochi
-      setError(err.status ? err.message : "Can't connect to server. Is the backend running?");
-    } finally {
-      setLoading(false);
-    }
+  const onResult = (data) => {
+    if (!data.ticket) return onLogin(data);
+    setTicket(data.ticket);
+    return setView('verify');
   };
 
   return (
     <div className="login">
-      <form onSubmit={submit}>
-        <h2>💬 Chat App</h2>
-        <h3>{isRegister ? 'Create account' : 'Log in'}</h3>
-
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Your name"
-          autoComplete="username"
-          autoFocus
-          required
+      <LoginBackdrop />
+      {view === 'verify' && (
+        <VerifyEmail form={form} ticket={ticket} onLogin={onLogin} onBack={() => setView('register')} />
+      )}
+      {view === 'forgot' && (
+        <ForgotPassword
+          onBack={() => show('login')}
+          onDone={() => {
+            show('login');
+            setNotice('✅ Password changed. Log in with your new password.');
+          }}
         />
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Password"
-          autoComplete={isRegister ? 'new-password' : 'current-password'}
-          required
+      )}
+      {(view === 'login' || view === 'register') && (
+        <CredentialsForm
+          key={view}
+          isRegister={view === 'register'}
+          form={form}
+          setForm={setForm}
+          notice={notice}
+          onResult={onResult}
+          onSwitch={() => show(view === 'register' ? 'login' : 'register')}
+          onForgot={() => show('forgot')}
         />
-        {isRegister && (
-          <input
-            type="password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder="Confirm password"
-            autoComplete="new-password"
-            required
-          />
-        )}
-
-        <button type="submit" disabled={loading}>
-          {loading ? 'Please wait...' : isRegister ? 'Register' : 'Log in'}
-        </button>
-        {error && <p className="error">{error}</p>}
-
-        <p className="switch">
-          {isRegister ? 'Already have an account?' : "Don't have an account?"}{' '}
-          <button type="button" className="link-btn" onClick={switchMode}>
-            {isRegister ? 'Log in' : 'Register'}
-          </button>
-        </p>
-      </form>
+      )}
     </div>
   );
 }

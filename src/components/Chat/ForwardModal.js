@@ -58,7 +58,9 @@ function ForwardModal({ message, chats, onClose, onSend }) {
             <label key={c.key} className={'pick-row' + (picked.includes(c.key) ? ' on' : '')}>
               <input type="checkbox" checked={picked.includes(c.key)} onChange={() => toggle(c.key)} />
               <span className={'avatar sm' + (c.type === 'group' ? ' group' : '')}>{c.name[0].toUpperCase()}</span>
-              <span>{c.name}</span>
+              <span>
+                {c.name} {c.type === 'user' && <small className="user-handle">@{c.username}</small>}
+              </span>
               {c.type === 'group' && <small className="pick-tag">Group</small>}
             </label>
           ))}

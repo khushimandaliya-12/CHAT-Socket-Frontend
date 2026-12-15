@@ -66,7 +66,9 @@ function CreateGroupModal({ users, onClose, onCreated }) {
             <label key={u.id} className={'pick-row' + (picked.has(u.id) ? ' on' : '')}>
               <input type="checkbox" checked={picked.has(u.id)} onChange={() => toggle(u.id)} />
               <span className="avatar sm">{u.name[0].toUpperCase()}</span>
-              <span>{u.name}</span>
+              <span>
+                {u.name} <small className="user-handle">@{u.username}</small>
+              </span>
             </label>
           ))}
         </div>

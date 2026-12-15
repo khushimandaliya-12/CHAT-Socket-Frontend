@@ -28,6 +28,7 @@ function UserInfoPanel({
       <div className="group-info-top">
         <Avatar name={user.name} url={user.avatar_url} size="xl" />
         <b>{user.name}</b>
+        <small className="user-handle">@{user.username}</small>
         <small>{online ? 'online' : lastSeen}</small>
       </div>
 

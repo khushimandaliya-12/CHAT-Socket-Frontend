@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch, apiUpload } from '../../services/api';
 import Avatar from './Avatar';
 
-// Mari profile: photo badlo / kadho, "about" ane 🎂 birthday
+// Mari profile: photo badlo / kadho, "about" ane 🎂 birthday (email Security ma, OTP sathe badlay)
 function ProfileModal({ profile, onClose, onSaved }) {
   const [about, setAbout] = useState(profile?.about || '');
   const [birthday, setBirthday] = useState(profile?.birthday || ''); // "YYYY-MM-DD"
@@ -36,14 +36,14 @@ function ProfileModal({ profile, onClose, onSaved }) {
     if (file) run(() => apiUpload('/users/me/avatar', file));
   };
 
-  const saveAbout = (e) => {
+  const saveProfile = (e) => {
     e.preventDefault();
     run(() => apiFetch('/users/me', { method: 'PATCH', body: { about, birthday: birthday || null } }), true);
   };
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <form className="modal" onMouseDown={(e) => e.stopPropagation()} onSubmit={saveAbout}>
+      <form className="modal" onMouseDown={(e) => e.stopPropagation()} onSubmit={saveProfile}>
         <div className="modal-head">
           <b>Profile</b>
           <button type="button" onClick={onClose} title="Close">
@@ -74,6 +74,14 @@ function ProfileModal({ profile, onClose, onSaved }) {
         <label className="field">
           <span>Name</span>
           <input value={profile?.name || ''} disabled />
+        </label>
+        <label className="field">
+          <span>Username (you log in with this)</span>
+          <input value={profile?.username || ''} disabled />
+        </label>
+        <label className="field">
+          <span>Email (change it in 🔒 Security)</span>
+          <input value={profile?.email || 'Not added'} disabled />
         </label>
         <label className="field">
           <span>About ({about.length}/200)</span>

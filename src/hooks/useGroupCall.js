@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../services/socket';
+import { createCallMesh } from '../utils/callMesh';
 import { startRing, stopRing } from '../utils/ringtone';
 import { getMedia, ICE_SERVERS } from './useCall';
 
 // ======================================================================
-//  GROUP voice / video call (mesh) - vadhu ma vadhu 6 loko
+//  GROUP voice / video call - vadhu ma vadhu 6 loko
+//  Jodan (WebRTC) utils/callMesh.js ma che. Ahi: ring, join, leave, net pachhu aave tyare rejoin.
 //
-//  Mesh = dar vyakti bija DAR vyakti sathe sidho jodaay (1-to-1 jevu j, pan ghana connection).
-//  Navo aavnar: server pase thi "andar kon che" yaadi male -> darek ne OFFER mokle.
-//  Andar valo:  OFFER aave -> e vyakti mate connection banave -> ANSWER mokle.
-//
-//  gcall = null athva { groupId, groupName, type, status: 'ringing' | 'joined', startedAt, callerName }
-//  peers = { userId: { name, stream } } - darek bija vyakti nu video/awaaj
+//  gcall = null athva { groupId, groupName, type, status, startedAt, callerName }
+//     status: 'ringing' (mane aave che) | 'joining' (camera / server ni raah) | 'joined'
+//  peers = { userId: { name, stream, status } }
 //  activeCalls = { groupId: { type, participants: [{id, name}] } } - kaya group ma call chalu che (Join button)
 // ======================================================================
+const RING_TIMEOUT_MS = 30000; // 1-to-1 jetlu j; pachhi pan chat ma "Join" rahe
+const JOIN_TIMEOUT_MS = 10000;
+const END_MESSAGES = { no_answer: 'No one joined the call', ended: 'Group call ended' };
+
 export default function useGroupCall({ onError, busy }) {
   const [gcall, setGcall] = useState(null);
   const [peers, setPeers] = useState({});
@@ -22,10 +25,11 @@ export default function useGroupCall({ onError, busy }) {
   const [cameraOff, setCameraOff] = useState(false);
   const [activeCalls, setActiveCalls] = useState({});
 
-  const gcallRef = useRef(null);
+  const gcallRef = useRef(null); // socket na event ma haal ni call (state juni na pade)
   const streamRef = useRef(null);
-  const pcs = useRef(new Map()); // userId -> RTCPeerConnection
-  const pendingIce = useRef(new Map()); // userId -> [candidate] (offer/answer pehla aavela)
+  const meshRef = useRef(null);
+  const attempt = useRef(0); // dar join / cleanup par vadhe -> juna join no modo javab avgano
+  const ringTimer = useRef(null);
   const busyRef = useRef(busy);
   busyRef.current = busy; // 1-to-1 call chalu hoy to group ring na vagaado
 
@@ -34,22 +38,16 @@ export default function useGroupCall({ onError, busy }) {
     setGcall(gcallRef.current);
   }, []);
 
-  const setPeer = (id, patch) => setPeers((old) => ({ ...old, [id]: { ...old[id], ...patch } }));
-  const removePeer = (id) => {
-    pcs.current.get(id)?.close();
-    pcs.current.delete(id);
-    pendingIce.current.delete(id);
-    setPeers((old) => {
-      const { [id]: _, ...rest } = old;
-      return rest;
-    });
-  };
+  const silenceRing = useCallback(() => {
+    clearTimeout(ringTimer.current);
+    stopRing();
+  }, []);
 
   const cleanup = useCallback(() => {
-    stopRing();
-    pcs.current.forEach((pc) => pc.close());
-    pcs.current.clear();
-    pendingIce.current.clear();
+    attempt.current += 1;
+    silenceRing();
+    meshRef.current?.close();
+    meshRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     setLocalStream(null);
@@ -57,61 +55,71 @@ export default function useGroupCall({ onError, busy }) {
     setMuted(false);
     setCameraOff(false);
     setCall(null);
-  }, [setCall]);
+  }, [setCall, silenceRing]);
 
-  // Ek vyakti sathe connection (1-to-1 na createPeer jevu j)
-  const createPeer = (userId, name) => {
-    const groupId = gcallRef.current.groupId;
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    pcs.current.set(userId, pc);
-    setPeer(userId, { name, stream: null });
-    streamRef.current.getTracks().forEach((t) => pc.addTrack(t, streamRef.current));
-    pc.ontrack = (e) => setPeer(userId, { stream: e.streams[0] });
-    pc.onicecandidate = (e) =>
-      e.candidate && socket.emit('call:signal', { to: userId, data: { group_id: groupId, candidate: e.candidate } });
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'connected' && !gcallRef.current?.startedAt) setCall({ startedAt: Date.now() });
-      if (pc.connectionState === 'failed') removePeer(userId);
-    };
-    return pc;
-  };
+  const closeWith = useCallback(
+    (message) => {
+      cleanup();
+      onError?.(message);
+    },
+    [cleanup, onError],
+  );
 
-  const flushIce = async (userId) => {
-    const pc = pcs.current.get(userId);
-    for (const c of pendingIce.current.get(userId) || []) await pc.addIceCandidate(c).catch(() => {});
-    pendingIce.current.delete(userId);
-  };
+  // Server ne "hu andar aavu" kaho, pachhi andar je hoy e darek ne jodo
+  const enterRoom = useCallback(
+    ({ rejoin }) => {
+      const { groupId, type } = gcallRef.current;
+      const mine = ++attempt.current;
+      socket.timeout(JOIN_TIMEOUT_MS).emit('call:group-join', { group_id: groupId, type, rejoin }, (err, res) => {
+        if (mine !== attempt.current) return; // aatli var ma cut karyu
+        if (err || res.error) {
+          socket.emit('call:group-leave', { group_id: groupId });
+          return closeWith(res?.error || 'Could not join the call. Try again');
+        }
+        meshRef.current?.close();
+        const mesh = createCallMesh({
+          iceServers: ICE_SERVERS,
+          localStream: streamRef.current,
+          send: (to, data) => socket.emit('call:signal', { to, data: { ...data, group_id: groupId } }),
+          onChange: (next) => {
+            setPeers(next);
+            const connected = Object.values(next).some((p) => p.status === 'connected');
+            if (connected && !gcallRef.current?.startedAt) setCall({ startedAt: Date.now() });
+          },
+        });
+        meshRef.current = mesh;
+        setPeers({});
+        setCall({ groupName: res.group_name, type: res.type, status: 'joined' });
+        res.participants.forEach((p) => {
+          mesh.add(p.id, p.name);
+          mesh.call(p.id);
+        });
+      });
+    },
+    [closeWith, setCall],
+  );
 
   // ---------- Call sharu karo / chalu call ma join thao ----------
   const joinCall = async (groupId, type, groupName) => {
-    if (gcallRef.current?.status === 'joined' || busyRef.current) return;
-    stopRing();
+    if (busyRef.current || (gcallRef.current && gcallRef.current.status !== 'ringing')) return;
+    silenceRing();
+    // Screen turant badlo: be vaar dabavay nahi, ane Leave pan thai shake
+    setCall({ groupId, groupName, type, status: 'joining', startedAt: null });
+    const mine = ++attempt.current;
     try {
-      const stream = await getMedia(type);
+      const stream = await getMedia(type, { small: true });
+      if (mine !== attempt.current) return stream.getTracks().forEach((t) => t.stop()); // camera khulta pehla cut karyu
       streamRef.current = stream;
       setLocalStream(stream);
     } catch (err) {
-      setCall(null);
-      return onError?.(err.message);
+      if (mine === attempt.current) closeWith(err.message);
+      return;
     }
-    socket.emit('call:group-join', { group_id: groupId, type }, async (res) => {
-      if (res?.error) {
-        cleanup();
-        return onError?.(res.error);
-      }
-      setCall({ groupId, groupName: res.group_name || groupName, type: res.type, status: 'joined', startedAt: null });
-      // andar je loko che e darek ne OFFER
-      for (const p of res.participants) {
-        const pc = createPeer(p.id, p.name);
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        socket.emit('call:signal', { to: p.id, data: { group_id: groupId, type: 'offer', sdp: offer.sdp } });
-      }
-    });
+    enterRoom({ rejoin: false });
   };
 
   const leaveCall = () => {
-    if (gcallRef.current?.status === 'joined') socket.emit('call:group-leave', { group_id: gcallRef.current.groupId });
+    if (gcallRef.current) socket.emit('call:group-leave', { group_id: gcallRef.current.groupId });
     cleanup();
   };
 
@@ -135,104 +143,78 @@ export default function useGroupCall({ onError, busy }) {
 
   // ---------- Server na event ----------
   useEffect(() => {
-    const inThisCall = (groupId) => gcallRef.current?.status === 'joined' && gcallRef.current.groupId === groupId;
+    const isRinging = (groupId) => gcallRef.current?.status === 'ringing' && gcallRef.current.groupId === groupId;
+    // Aa j call no mesh (hu andar hou to)
+    const meshOf = (groupId) => (gcallRef.current?.groupId === groupId ? meshRef.current : null);
 
     // Group ma koi e call sharu karyo -> ring (hu free hou to)
     const onRing = ({ group_id, group_name, type, name }) => {
       if (gcallRef.current || busyRef.current) return;
       setCall({ groupId: group_id, groupName: group_name, type, status: 'ringing', callerName: name, startedAt: null });
       startRing('incoming');
+      ringTimer.current = setTimeout(() => isRinging(group_id) && closeWith('Missed group call'), RING_TIMEOUT_MS);
     };
 
     // Kaya group ma call chalu che / kon andar che
     const onState = ({ group_id, type, participants }) => {
       setActiveCalls((old) => {
-        const next = { ...old };
-        if (participants.length) next[group_id] = { type, participants };
-        else delete next[group_id];
-        return next;
+        const { [group_id]: _, ...rest } = old;
+        return participants.length ? { ...rest, [group_id]: { type, participants } } : rest;
       });
-      // ring vagti hati ne call puro thai gayo -> ring bandh
-      if (!participants.length && gcallRef.current?.status === 'ringing' && gcallRef.current.groupId === group_id) {
-        cleanup();
-        onError?.('Missed group call');
-      }
+      if (!participants.length && isRinging(group_id)) closeWith('Missed group call');
     };
 
-    const onPeerLeft = ({ group_id, user_id }) => inThisCall(group_id) && removePeer(user_id);
+    const onPeerJoined = ({ group_id, user_id, name }) => meshOf(group_id)?.add(user_id, name); // offer e mokalshe
+    const onPeerLeft = ({ group_id, user_id }) => meshOf(group_id)?.remove(user_id);
+    const onSignal = ({ from, data }) => data?.group_id && meshOf(data.group_id)?.handleSignal(from, data);
 
-    // Navo vyakti aavyo: e offer mokalshe, tyare connection banavishu. Atyare fakt naam yaad rakho.
-    const onPeerJoined = ({ group_id, user_id, name }) => {
-      if (inThisCall(group_id)) setPeer(user_id, { name, stream: null });
+    const onEnded = ({ group_id, reason }) => {
+      if (gcallRef.current?.groupId === group_id) closeWith(END_MESSAGES[reason] || END_MESSAGES.ended);
     };
-
+    const onMoved = ({ group_id }) => {
+      if (gcallRef.current?.groupId === group_id) closeWith('You joined this call on another device');
+    };
     // Mara bija tab e join/decline karyu -> aa tab ni ring bandh
-    const onHandled = ({ group_id } = {}) => {
-      if (group_id && gcallRef.current?.status === 'ringing' && gcallRef.current.groupId === group_id) cleanup();
-    };
+    const onHandled = ({ group_id } = {}) => isRinging(group_id) && cleanup();
 
-    const onSignal = async ({ from, data }) => {
-      if (!data?.group_id || !inThisCall(data.group_id)) return;
-      // SURAKSHA: fakt call ma aavela (server e "peer-joined" kahelu) vyakti no offer j lo
-      if (!peersRef.current[from] && !pcs.current.has(from)) return;
-      try {
-        if (data.type === 'offer') {
-          // navo aavnar e offer mokalyu -> enaa mate connection banavo ane answer aapo
-          pcs.current.get(from)?.close();
-          const pc = createPeer(from, peersName(from));
-          await pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });
-          await flushIce(from);
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          socket.emit('call:signal', { to: from, data: { group_id: data.group_id, type: 'answer', sdp: answer.sdp } });
-        } else if (data.type === 'answer') {
-          const pc = pcs.current.get(from);
-          if (!pc) return;
-          await pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
-          await flushIce(from);
-        } else if (data.candidate) {
-          const pc = pcs.current.get(from);
-          if (pc?.remoteDescription) await pc.addIceCandidate(data.candidate);
-          else pendingIce.current.set(from, [...(pendingIce.current.get(from) || []), data.candidate]);
-        }
-      } catch (err) {
-        console.error('Group call signal error:', err);
-      }
-    };
-
-    // Page khule / reconnect thay tyare: kaya group ma call chalu che?
-    const askActive = () =>
+    // Page khule / net pachhu aave: kaya group ma call chalu che? Hu call ma hato to pachho jodau.
+    const onConnect = () => {
       socket.emit('call:group-active', (list) =>
         setActiveCalls(Object.fromEntries((list || []).map((c) => [c.group_id, { type: c.type, participants: c.participants }]))),
       );
-
-    socket.on('call:group-ring', onRing);
-    socket.on('call:group-state', onState);
-    socket.on('call:group-peer-left', onPeerLeft);
-    socket.on('call:group-peer-joined', onPeerJoined);
-    socket.on('call:handled', onHandled);
-    socket.on('call:signal', onSignal);
-    socket.on('connect', askActive);
-    if (socket.connected) askActive();
-    return () => {
-      socket.off('call:group-ring', onRing);
-      socket.off('call:group-state', onState);
-      socket.off('call:group-peer-left', onPeerLeft);
-      socket.off('call:group-peer-joined', onPeerJoined);
-      socket.off('call:handled', onHandled);
-      socket.off('call:signal', onSignal);
-      socket.off('connect', askActive);
+      if (gcallRef.current?.status === 'joined') enterRoom({ rejoin: true });
     };
-  }, [cleanup, setCall, onError]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // peer nu naam (peer-joined thi aavyu hoy to)
-  const peersRef = useRef(peers);
-  peersRef.current = peers;
-  const peersName = (id) => peersRef.current[id]?.name || 'Someone';
+    // Page bandh / refresh: bija ne turant khabar pade
+    const onPageHide = () => {
+      if (gcallRef.current && gcallRef.current.status !== 'ringing') {
+        socket.emit('call:group-leave', { group_id: gcallRef.current.groupId });
+      }
+    };
 
-  // Tab bandh -> server jaate disconnect par kadhi nakhe che (backend), etle ahi kai nahi
+    const events = {
+      'call:group-ring': onRing,
+      'call:group-state': onState,
+      'call:group-peer-joined': onPeerJoined,
+      'call:group-peer-left': onPeerLeft,
+      'call:group-ended': onEnded,
+      'call:group-moved': onMoved,
+      'call:handled': onHandled,
+      'call:signal': onSignal,
+      connect: onConnect,
+    };
+    Object.entries(events).forEach(([name, fn]) => socket.on(name, fn));
+    window.addEventListener('pagehide', onPageHide);
+    if (socket.connected) onConnect();
+    return () => {
+      Object.entries(events).forEach(([name, fn]) => socket.off(name, fn));
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [cleanup, closeWith, enterRoom, setCall]);
+
   return {
     gcall,
+    inCall: Boolean(gcall) && gcall.status !== 'ringing',
     peers,
     localStream,
     muted,

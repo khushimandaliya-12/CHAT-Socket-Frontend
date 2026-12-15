@@ -33,7 +33,7 @@ function AdminUsers({ me }) {
             setSearch(q.trim());
           }}
         >
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name..." />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, username, email..." />
           <button type="submit" className="btn-primary">
             Search
           </button>
@@ -82,10 +82,15 @@ function AdminUsers({ me }) {
                         <Avatar name={u.name} url={u.avatar_url} size="sm" />
                         <span>
                           <b>{u.name}</b>
+                          <small className="user-handle">
+                            @{u.username}
+                            {u.email && ` · ${u.email}`}
+                          </small>
                           <span className="admin-tags">
                             {u.role === 'admin' && <span className="tag brand">Admin</span>}
                             {u.online && <span className="tag good">● Online</span>}
                             {u.banned_at && <span className="tag bad">⛔ Banned</span>}
+                            {u.locked && <span className="tag bad">🔒 Locked</span>}
                             {self && <span className="tag">You</span>}
                           </span>
                         </span>

@@ -53,7 +53,9 @@ function MemberPickerModal({ title, users, actionLabel, onClose, onPick }) {
             <label key={u.id} className={'pick-row' + (picked.has(u.id) ? ' on' : '')}>
               <input type="checkbox" checked={picked.has(u.id)} onChange={() => toggle(u.id)} />
               <Avatar name={u.name} url={u.avatar_url} size="sm" />
-              <span>{u.name}</span>
+              <span>
+                {u.name} <small className="user-handle">@{u.username}</small>
+              </span>
             </label>
           ))}
         </div>

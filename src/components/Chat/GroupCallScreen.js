@@ -12,8 +12,10 @@ function MediaEl({ stream, kind = 'video', ...props }) {
 
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
+const PEER_STATUS = { connecting: 'connecting...', reconnecting: 'reconnecting...', failed: "can't connect" };
+
 // Ek vyakti no dabbo (tile): video hoy to video, nahi to avatar
-function Tile({ name, avatarUrl, stream, video, mine, muted, cameraOff }) {
+function Tile({ name, avatarUrl, stream, status, video, mine, muted, cameraOff }) {
   const showVideo = video && stream && !(mine && cameraOff);
   return (
     <div className={'gc-tile' + (mine ? ' mine' : '')}>
@@ -29,7 +31,7 @@ function Tile({ name, avatarUrl, stream, video, mine, muted, cameraOff }) {
       <span className="gc-name">
         {mine ? 'You' : name}
         {mine && muted && ' 🔇'}
-        {!stream && !mine && ' · connecting...'}
+        {PEER_STATUS[status] && ` · ${PEER_STATUS[status]}`}
       </span>
     </div>
   );
@@ -89,19 +91,23 @@ function GroupCallScreen({ g, me, users }) {
   // ----- Andar: grid ma badha -----
   const others = Object.entries(peers);
   const count = others.length + 1;
+  let headStatus = 'Waiting for others to join...';
+  if (gcall.status === 'joining') headStatus = 'Joining...';
+  else if (gcall.startedAt) headStatus = clock(seconds);
+  else if (count > 1) headStatus = 'Connecting...';
   return (
     <div className="call-screen group-call" role="dialog" aria-label="Group call">
       <div className="gc-head">
         <b>{gcall.groupName}</b>
         <small>
-          {count} in call · {gcall.startedAt ? clock(seconds) : others.length ? 'Connecting...' : 'Waiting for others to join...'}
+          {count} in call · {headStatus}
         </small>
       </div>
 
       <div className={`gc-grid n${Math.min(count, 6)}`}>
         <Tile name={me.name} avatarUrl={avatarOf(me.id)} stream={localStream} video={isVideo} mine muted={muted} cameraOff={cameraOff} />
         {others.map(([id, p]) => (
-          <Tile key={id} name={p.name} avatarUrl={avatarOf(id)} stream={p.stream} video={isVideo} />
+          <Tile key={id} name={p.name} avatarUrl={avatarOf(id)} stream={p.stream} status={p.status} video={isVideo} />
         ))}
       </div>
 

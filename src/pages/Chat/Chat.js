@@ -174,10 +174,10 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   }, []);
   // 1-to-1 ane group call ek sathe nahi: ek chalu hoy to biji "busy"
   const groupCallRef = useRef(null);
-  const callApi = useCall({ onError: showCallNotice, busy: groupCallRef.current?.gcall?.status === 'joined' });
+  const callApi = useCall({ onError: showCallNotice, busy: Boolean(groupCallRef.current?.inCall) });
   const groupCallApi = useGroupCall({ onError: showCallNotice, busy: Boolean(callApi.call) });
   groupCallRef.current = groupCallApi;
-  const inAnyCall = Boolean(callApi.call) || groupCallApi.gcall?.status === 'joined';
+  const inAnyCall = Boolean(callApi.call) || groupCallApi.inCall;
   const [dragging, setDragging] = useState(false); // file chat upar kheñchi ne laavya
   const [lightboxIndex, setLightboxIndex] = useState(null); // kai photo moti khuli che
 
@@ -1920,7 +1920,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                 </div>
                 <div className="chat-head-actions">
                   {/* Group ma call chalu che ane hu andar nathi -> "Join" */}
-                  {isGroup && groupCallApi.activeCalls[active.id] && groupCallApi.gcall?.status !== 'joined' && (
+                  {isGroup && groupCallApi.activeCalls[active.id] && !groupCallApi.inCall && (
                     <button
                       type="button"
                       className="join-call-btn"
@@ -2373,7 +2373,14 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         {showProfile && (
           <ProfileModal profile={profile || me} onClose={() => setShowProfile(false)} onSaved={setProfile} />
         )}
-        {showSecurity && <SecurityModal onClose={() => setShowSecurity(false)} onSession={onSession} />}
+        {showSecurity && (
+          <SecurityModal
+            profile={profile}
+            onProfile={setProfile}
+            onClose={() => setShowSecurity(false)}
+            onSession={onSession}
+          />
+        )}
         {lightboxIndex !== null && images[lightboxIndex] && (
           <Lightbox
             images={images}

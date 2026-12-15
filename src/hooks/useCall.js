@@ -21,14 +21,16 @@ const RING_TIMEOUT_MS = 30000; // 30 second koi na upade to "No answer"
 // ---------------------------------------------------------------
 // STEP 2: Mic / camera chalu karo (browser "Allow?" puchhe)
 // ---------------------------------------------------------------
-export async function getMedia(type) {
+//    small = group call: dar vyakti ne alag video jay, etle nanu rakho (phone / net par bhar ochho)
+export async function getMedia(type, { small = false } = {}) {
+  const size = small ? { width: { ideal: 640 }, height: { ideal: 480 } } : { width: { ideal: 1280 }, height: { ideal: 720 } };
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('Calls need a secure (https) link or localhost');
   }
   try {
     return await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
-      video: type === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false,
+      video: type === 'video' ? { ...size, facingMode: 'user' } : false,
     });
   } catch (err) {
     if (err.name === 'NotAllowedError') throw new Error('Allow microphone/camera access to make calls');

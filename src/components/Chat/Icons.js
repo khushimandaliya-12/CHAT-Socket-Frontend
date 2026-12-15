@@ -170,3 +170,48 @@ export const SelectIcon = () => (
     <path d="M8 12l3 3 5-6" />
   </svg>
 );
+
+// ---------- Message box nu ＋ menu ----------
+export const PlusIcon = () => (
+  <svg {...base}>
+    <line x1="12" y1="5" x2="12" y2="19" />
+    <line x1="5" y1="12" x2="19" y2="12" />
+  </svg>
+);
+
+export const SparkleIcon = () => (
+  <svg {...base}>
+    <path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9L11 4z" />
+    <path d="M19 3v4M17 5h4M19 17v4M17 19h4" />
+  </svg>
+);
+
+export const BellOffIcon = () => (
+  <svg {...base}>
+    <path d="M8.7 4.1A6 6 0 0 1 18 9c0 2.9.6 4.9 1.3 6.2M17 17H4s2-2 2-8c0-.6.1-1.2.3-1.8" />
+    <path d="M10.3 21a2 2 0 0 0 3.4 0" />
+    <line x1="3" y1="3" x2="21" y2="21" />
+  </svg>
+);
+
+export const PollIcon = () => (
+  <svg {...base}>
+    <line x1="6" y1="20" x2="6" y2="13" />
+    <line x1="12" y1="20" x2="12" y2="4" />
+    <line x1="18" y1="20" x2="18" y2="9" />
+  </svg>
+);
+
+export const CalendarIcon = () => (
+  <svg {...base}>
+    <rect x="3" y="5" width="18" height="16" rx="3" />
+    <path d="M3 10h18M8 3v4M16 3v4" />
+  </svg>
+);
+
+export const ClockIcon = () => (
+  <svg {...base}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);
