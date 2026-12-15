@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Login from './pages/Login/Login';
 import Chat from './pages/Chat/Chat';
+import AdminPanel from './pages/Admin/AdminPanel';
 import socket from './services/socket';
 import { getSession, saveSession, clearSession } from './utils/session';
 import './styles/App.css';
@@ -8,6 +9,7 @@ import './styles/App.css';
 function App() {
   // session = { user: { id, name }, token }. Refresh pachhi pan sessionStorage mathi pacho male.
   const [session, setSession] = useState(getSession);
+  const [view, setView] = useState('chat'); // 'chat' | 'admin' (admin panel, fakt admin ne button dekhay)
 
   const login = (data) => {
     saveSession(data);
@@ -17,6 +19,7 @@ function App() {
   const logout = () => {
     clearSession();
     setSession(null);
+    setView('chat');
   };
 
   // Login hoy tyare j socket connect karo, ane token sathe (server e check karse)
@@ -67,7 +70,9 @@ function App() {
     };
   }, [session]);
 
-  return session ? <Chat me={session.user} onLogout={logout} onSession={login} /> : <Login onLogin={login} />;
+  if (!session) return <Login onLogin={login} />;
+  if (view === 'admin') return <AdminPanel me={session.user} onBack={() => setView('chat')} />;
+  return <Chat me={session.user} onLogout={logout} onSession={login} onOpenAdmin={() => setView('admin')} />;
 }
 
 export default App;

@@ -80,6 +80,7 @@ function MessageItem({
   onOpenViewOnce, // (message) => view once photo ek vaar kholo
   onReplayEffect, // (effect) => 🎉 effect fari chalavo
   onRsvp, // (message, 'going' | 'maybe' | 'no' | null) => plan ma maro javab
+  onReport, // (message) => 🚩 admin ne fariyad (bija na message mate)
 }) {
   const [menu, setMenu] = useState(null); // null | 'react' | 'more'
   const [openUp, setOpenUp] = useState(true); // menu upar khule ke niche (jagya pramane)
@@ -378,6 +379,11 @@ function MessageItem({
               <button type="button" onClick={run(onSelect)}>
                 <SelectIcon /> Select
               </button>
+              {!mine && (
+                <button type="button" onClick={run(onReport)}>
+                  <span className="menu-emoji">🚩</span> Report
+                </button>
+              )}
               <div className="msg-menu-sep" />
               <button type="button" className="danger" onClick={run(onDelete)}>
                 <TrashIcon /> Delete

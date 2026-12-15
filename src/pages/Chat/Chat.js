@@ -36,6 +36,7 @@ import EffectOverlay from '../../components/Chat/EffectOverlay';
 import EventModal from '../../components/Chat/EventModal';
 import StatusModal from '../../components/Chat/StatusModal';
 import DoodleModal from '../../components/Chat/DoodleModal';
+import ReportModal from '../../components/Chat/ReportModal';
 import { activeStatus, statusLabel } from '../../utils/status';
 import { firstTimeToday, isBirthdayToday } from '../../utils/birthday';
 import { autoEffect, reducedMotion } from '../../utils/effects';
@@ -80,7 +81,7 @@ const DEFAULT_THEME = 'midnight';
 const NAME_COLORS = ['#e17076', '#7bc862', '#65aadd', '#a695e7', '#ee7aae', '#6ec9cb', '#faa774', '#3ba55c'];
 const nameColor = (id) => NAME_COLORS[id % NAME_COLORS.length];
 
-function Chat({ me, onLogout, onSession }) {
+function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const [users, setUsers] = useState([]);
   const [groups, setGroups] = useState([]);
   // selected = khuli chat: { type: 'user' | 'group', id, key, name, ... }
@@ -121,6 +122,12 @@ function Chat({ me, onLogout, onSession }) {
   const [showEventModal, setShowEventModal] = useState(false);
   const [showStatus, setShowStatus] = useState(false); // 😊 "Set status" popup
   const [showDoodle, setShowDoodle] = useState(false); // ✏️ doodle popup
+  const [reportMsg, setReportMsg] = useState(null); // 🚩 kaya message no report
+  const [announcement, setAnnouncement] = useState(null); // 📢 admin ni patti { id, text, level }
+  // Je patti me ✕ kari e fari na dekhay (id yaad)
+  const [hiddenAnnouncement, setHiddenAnnouncement] = useState(
+    () => Number(localStorage.getItem('hiddenAnnouncement')) || 0,
+  );
   const [birthdayToast, setBirthdayToast] = useState(null); // 🎂 aaje kona birthday: { users, mine }
   // ---------- Silent / view once / reminder / chat lock ----------
   const [silent, setSilent] = useState(false); // 🤫 chalu: aa chat ma have na message notification vagar
@@ -420,13 +427,11 @@ function Chat({ me, onLogout, onSession }) {
           return;
         }
         const title = inGroup
-          ? `${msg.sender_name} ${mentionsMe ? 'mentioned you' : ''} @ ${chat?.name || 'Group'}`.replace(
-              '  ',
-              ' ',
-            )
+          ? `${msg.sender_name} ${mentionsMe ? 'mentioned you' : ''} @ ${chat?.name || 'Group'}`.replace('  ', ' ')
           : chat?.name || 'New message';
         const n = new Notification(title, {
-          body: msg.text || (mediaKindOf(msg) ? mediaLabel(mediaKindOf(msg)) : msg.file_name ? `📎 ${msg.file_name}` : ''),
+          body:
+            msg.text || (mediaKindOf(msg) ? mediaLabel(mediaKindOf(msg)) : msg.file_name ? `📎 ${msg.file_name}` : ''),
           tag: `chat_${key}`, // ek j chat na ghana message hoy to ek j popup update thay
         });
         // popup par click -> aa tab par aavo ane e chat kholo
@@ -448,7 +453,8 @@ function Chat({ me, onLogout, onSession }) {
           if (m.reply_to?.id === id) {
             const r = { ...m.reply_to };
             if ('text' in changes) r.text = changes.text;
-            if (changes.deleted_at) Object.assign(r, { deleted: true, text: '', file_name: null, file_type: null, media_kind: null });
+            if (changes.deleted_at)
+              Object.assign(r, { deleted: true, text: '', file_name: null, file_type: null, media_kind: null });
             return { ...m, reply_to: r };
           }
           return m;
@@ -555,7 +561,10 @@ function Chat({ me, onLogout, onSession }) {
     const onEventReminder = ({ message, chat }) => {
       setReminderToast({ message, chat, label: 'Starting in 1 hour' });
       if (window.Notification?.permission === 'granted') {
-        const n = new Notification('📅 Starting in 1 hour', { body: message.event?.title || '', tag: `event_${message.id}` });
+        const n = new Notification('📅 Starting in 1 hour', {
+          body: message.event?.title || '',
+          tag: `event_${message.id}`,
+        });
         n.onclick = () => {
           window.focus();
           openReminderRef.current?.({ message, chat });
@@ -564,10 +573,13 @@ function Chat({ me, onLogout, onSession }) {
       }
     };
     socket.on('event_reminder', onEventReminder);
+    // 📢 Admin e navi patti muki / kadhi
+    socket.on('announcement', setAnnouncement);
 
     loadUsers();
     loadGroups();
     apiFetch('/users/me').then(setProfile).catch(handleError);
+    apiFetch('/messages/announcement').then(setAnnouncement).catch(handleError);
     apiFetch('/users/me/chat-lock')
       .then((r) => setHasLockPin(r.has_pin))
       .catch(handleError);
@@ -601,6 +613,7 @@ function Chat({ me, onLogout, onSession }) {
       socket.off('reminder', onReminder);
       socket.off('event_updated', onEventUpdated);
       socket.off('event_reminder', onEventReminder);
+      socket.off('announcement', setAnnouncement);
       socket.off('reaction_added', onReaction);
       socket.off('message_error', onMessageError);
     };
@@ -630,7 +643,10 @@ function Chat({ me, onLogout, onSession }) {
     });
 
   // ---------- 🎂 Birthday: aaje kono janmdivas? (roj ek j vaar patti) ----------
-  const birthdayIds = users.filter((u) => u.birthday_today).map((u) => u.id).join(',');
+  const birthdayIds = users
+    .filter((u) => u.birthday_today)
+    .map((u) => u.id)
+    .join(',');
   useEffect(() => {
     const today = users.filter((u) => u.birthday_today && firstTimeToday(`bday-wish:${u.id}`));
     if (today.length) setBirthdayToast((t) => ({ ...t, users: today }));
@@ -1130,13 +1146,18 @@ function Chat({ me, onLogout, onSession }) {
       handleError(err);
       setFileError(err.message);
     }
-    setMessages((old) => old.map((x) => (x.id === m.id ? { ...x, viewed_at: x.viewed_at || new Date().toISOString() } : x)));
+    setMessages((old) =>
+      old.map((x) => (x.id === m.id ? { ...x, viewed_at: x.viewed_at || new Date().toISOString() } : x)),
+    );
   };
 
   // ---------- 🔔 Message reminder (fakt mane) ----------
   const saveReminder = async (m, remindAt) => {
     try {
-      const { remind_at } = await apiFetch(`/messages/${m.id}/remind`, { method: 'POST', body: { remind_at: remindAt } });
+      const { remind_at } = await apiFetch(`/messages/${m.id}/remind`, {
+        method: 'POST',
+        body: { remind_at: remindAt },
+      });
       setMessages((old) => old.map((x) => (x.id === m.id ? { ...x, remind_at } : x)));
       return null;
     } catch (err) {
@@ -1184,6 +1205,21 @@ function Chat({ me, onLogout, onSession }) {
       if (err.status === 401) onLogout();
       return err.message;
     }
+  };
+
+  // ---------- 🚩 Report ----------
+  const reportMessage = async (m, reason) => {
+    try {
+      await apiFetch(`/messages/${m.id}/report`, { method: 'POST', body: { reason } });
+      showCallNotice('Thanks, the admin will review it 🚩');
+      return null;
+    } catch (err) {
+      return err.message;
+    }
+  };
+  const hideAnnouncement = () => {
+    localStorage.setItem('hiddenAnnouncement', String(announcement.id));
+    setHiddenAnnouncement(announcement.id);
   };
 
   // ---------- 😊 Status + auto-reply ----------
@@ -1323,7 +1359,11 @@ function Chat({ me, onLogout, onSession }) {
     });
 
   const votePoll = (m, optionIds) =>
-    socket.emit('vote_poll', { message_id: m.id, option_ids: optionIds }, (res) => res?.error && setFileError(res.error));
+    socket.emit(
+      'vote_poll',
+      { message_id: m.id, option_ids: optionIds },
+      (res) => res?.error && setFileError(res.error),
+    );
 
   // Disappearing messages timer (aakhi chat mate). Popup ne kahe ke save thayu ke nahi.
   const setDisappearing = async (chat, seconds) => {
@@ -1548,760 +1588,816 @@ function Chat({ me, onLogout, onSession }) {
     );
   };
 
+  const showAnnouncement = announcement && announcement.id !== hiddenAnnouncement;
+
   return (
-    // "has-chat": mobile ma chat khuli hoy tyare list chhupavi ne fakt chat batavo (CSS ma)
-    <div className={'chat-app' + (selected ? ' has-chat' : '')}>
-      {/* Dabi baju: chats */}
-      <aside className="sidebar">
-        <div className="sidebar-head">
-          <div className="me-wrap">
-            <button type="button" className="me-btn" onClick={() => setShowProfile(true)} title="My profile">
-              <Avatar name={me.name} url={profile?.avatar_url} size="sm" />
-              <b>{me.name}</b>
-            </button>
-            <button type="button" className="my-status" onClick={() => setShowStatus(true)} title="Set status">
-              {statusLabel(activeStatus(profile)) || '😊 Set status'}
-            </button>
-          </div>
-          <div className="sidebar-actions">
-            <button className="icon-only calls-btn" onClick={() => setShowCalls(true)} title="Call history">
-              📞
-            </button>
-            <button className="new-group-btn" onClick={() => setShowCreateGroup(true)} title="New group">
-              + Group
-            </button>
-            <span className="menu-wrap">
-              <button className="icon-only" onClick={() => setMenuOpen((v) => !v)} title="More">
-                ⋮
-              </button>
-              {menuOpen && (
-                <span className="msg-menu side-menu" onMouseLeave={() => setMenuOpen(false)}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setShowProfile(true);
-                    }}
-                  >
-                    👤 Profile
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setShowStatus(true);
-                    }}
-                  >
-                    😊 Set status
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setShowStarred(true);
-                    }}
-                  >
-                    ⭐ Starred messages
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setShowCalls(true);
-                    }}
-                  >
-                    📞 Call history
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setShowSecurity(true);
-                    }}
-                  >
-                    🔒 Security
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setupPin();
-                    }}
-                  >
-                    🔐 {hasLockPin ? 'Change chat lock PIN' : 'Set chat lock PIN'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setShowArchived(true);
-                    }}
-                  >
-                    🗄️ Archived chats
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setDark((v) => !v);
-                    }}
-                  >
-                    {dark ? '☀️ Light mode' : '🌙 Dark mode'}
-                  </button>
-                  <div className="msg-menu-sep" />
-                  <div className="theme-picker">
-                    <small>🎨 Theme</small>
-                    <div className="theme-swatches">
-                      {THEMES.map((t) => (
-                        <button
-                          key={t.key}
-                          type="button"
-                          className={'theme-swatch' + (colorTheme === t.key ? ' on' : '')}
-                          style={{ '--sw-side': t.side, '--sw-brand': t.brand }}
-                          onClick={() => setColorTheme(t.key)}
-                          title={t.name}
-                          aria-label={`${t.name} theme`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <div className="msg-menu-sep" />
-                  <button type="button" className="danger" onClick={onLogout}>
-                    ⎋ Logout
-                  </button>
-                </span>
-              )}
-            </span>
-          </div>
-        </div>
-        {showStarred && <StarredPanel me={me} onOpen={openStarred} onClose={() => setShowStarred(false)} />}
-        {showCalls && (
-          <CallHistoryPanel
-            onClose={() => setShowCalls(false)}
-            busy={inAnyCall}
-            onCallUser={(user, type) => callApi.startCall(user, type)}
-            onCallGroup={(group, type) => groupCallApi.joinCall(group.id, type, group.name)}
-          />
-        )}
-
-        {!connected && (
-          <div className="conn-bar" role="status">
-            <span className="conn-dot" /> Not connected to server. Reconnecting...
-          </div>
-        )}
-
-        <div className="chat-filters">
-          {FILTERS.map((f) => (
-            <button key={f.key} className={filter === f.key ? 'active' : ''} onClick={() => setFilter(f.key)}>
-              {f.label}
-              {f.key === 'unread' && unreadChats > 0 && <span className="filter-count">{unreadChats}</span>}
-            </button>
-          ))}
-        </div>
-
-        {notifPermission === 'default' && (
-          <button className="notif-btn" onClick={askPermission}>
-            🔔 Turn on notifications
+    <>
+      {/* 📢 Admin ni patti: badha ni screen par upar (✕ thi mara mate chhupay) */}
+      {showAnnouncement && (
+        <div className={'announce-bar ' + announcement.level} role="status">
+          <span>
+            {announcement.level === 'warning' ? '⚠️' : '📢'} {announcement.text}
+          </span>
+          <button type="button" onClick={hideAnnouncement} aria-label="Dismiss announcement">
+            ✕
           </button>
-        )}
-
-        <div className="chat-list">
-          {showLocked ? (
-            <button type="button" className="archived-row back" onClick={() => setShowLocked(false)}>
-              ← 🔒 Locked chats ({lockedChats.length})
-            </button>
-          ) : (
-            !showArchived &&
-            lockedChats.length > 0 && (
-              <button type="button" className="archived-row" onClick={openLockedChats}>
-                🔒 Locked chats
-              </button>
-            )
-          )}
-          {showLocked ? null : showArchived ? (
-            <button type="button" className="archived-row back" onClick={() => setShowArchived(false)}>
-              ← Archived chats ({archivedChats.length})
-            </button>
-          ) : (
-            archivedChats.length > 0 && (
-              <button type="button" className="archived-row" onClick={() => setShowArchived(true)}>
-                🗄️ Archived <span>{archivedChats.length}</span>
-                {archivedUnread > 0 && <span className="badge muted-badge">{archivedUnread}</span>}
-              </button>
-            )
-          )}
-          {shownChats.length === 0 && (
-            <p className="hint">{showLocked ? 'No locked chats' : showArchived ? 'No archived chats' : emptyText}</p>
-          )}
-          {shownChats.map((c) => (
-            <div
-              key={c.key}
-              className={'user' + (selected?.key === c.key ? ' active' : '')}
-              onClick={() => openChat(c)}
-            >
-              <Avatar
-                name={c.name}
-                url={c.avatar_url}
-                group={c.type === 'group'}
-                online={c.type === 'user' && online.has(c.id)}
-              />
-              <div className="user-info">
-                <div className="user-row">
-                  <span className="user-name">
-                    {c.name}
-                    {c.birthday_today && (
-                      <span className="list-status" title="Birthday today!">
-                        🎂
-                      </span>
-                    )}
-                    {activeStatus(c) && (
-                      <span className="list-status" title={statusLabel(activeStatus(c))}>
-                        {activeStatus(c).emoji || '💬'}
-                      </span>
-                    )}
-                  </span>
-                  {c.type === 'group' && groupCallApi.activeCalls[c.id] && (
-                    <span className="live-call" title="Call in progress">
-                      📞 {groupCallApi.activeCalls[c.id].participants.length}
-                    </span>
-                  )}
-                  {c.muted && (
-                    <span className="muted-icon" title="Muted">
-                      🔕
-                    </span>
-                  )}
-                  {c.last_message && (
-                    <small className={'user-time' + (unread[c.key] > 0 ? ' unread' : '')}>
-                      {listTime(c.last_message.created_at)}
-                    </small>
-                  )}
-                </div>
-                <div className="user-row">
-                  {renderPreview(c)}
-                  {unread[c.key] > 0 && (
-                    <span className={'badge' + (c.muted ? ' muted-badge' : '')}>{unread[c.key]}</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
         </div>
-      </aside>
-
-      {/* Jamni baju: chat */}
-      <main
-        className={'chat' + (selected && wallpapers[selected.key] ? ` wall-${wallpapers[selected.key]}` : '')}
-        onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-        {!selected ? (
-          <div className="empty">Select a user or group on the left to start chatting</div>
-        ) : (
-          <>
-            <div className="chat-head">
-              {/* Fakt mobile ma dekhay (CSS): chat bandh kari ne list par pachha */}
-              <button type="button" className="back-btn" onClick={closeChat} title="Back" aria-label="Back to chats">
-                <BackIcon />
+      )}
+      {/* "has-chat": mobile ma chat khuli hoy tyare list chhupavi ne fakt chat batavo (CSS ma) */}
+      <div className={'chat-app' + (selected ? ' has-chat' : '') + (showAnnouncement ? ' with-announce' : '')}>
+        {/* Dabi baju: chats */}
+        <aside className="sidebar">
+          <div className="sidebar-head">
+            <div className="me-wrap">
+              <button type="button" className="me-btn" onClick={() => setShowProfile(true)} title="My profile">
+                <Avatar name={me.name} url={profile?.avatar_url} size="sm" />
+                <b>{me.name}</b>
               </button>
-              <Avatar
-                name={active.name}
-                url={active.avatar_url}
-                group={isGroup}
-                onClick={() => {
-                  setShowMedia(false);
-                  setShowInfo((v) => !v);
-                }}
-              />
-              <div
-                className="chat-head-info clickable"
-                onClick={() => {
-                  setShowMedia(false);
-                  setShowInfo((v) => !v);
-                }}
-              >
-                <b>
-                  {active.name} {active.muted && <span className="muted-icon">🔕</span>}
-                  {active.birthday_today && (
-                    <span className="muted-icon" title="Birthday today!">
-                      🎂
-                    </span>
-                  )}
-                  {active.disappear_seconds > 0 && (
-                    <span className="muted-icon" title={`Disappearing messages: ${timerLabel(active.disappear_seconds)}`}>
-                      ⏳
-                    </span>
-                  )}
-                </b>
-                {isTypingHere ? (
-                  <small className="status typing">{isGroup ? groupTypingText(typersHere) : 'typing...'}</small>
-                ) : isGroup ? (
-                  <small className="status">
-                    {members.map((m) => (m.id === me.id ? 'You' : m.name)).join(', ') || 'Group'}
-                  </small>
-                ) : active.blocked ? (
-                  <small className="status">Blocked</small>
-                ) : (
-                  <small className={online.has(selected.id) ? 'status online' : 'status'}>
-                    {online.has(selected.id) ? 'online' : lastSeenText(active.last_seen)}
-                    {activeStatus(active) && <span className="head-status"> · {statusLabel(activeStatus(active))}</span>}
-                  </small>
-                )}
-              </div>
-              <div className="chat-head-actions">
-                {/* Group ma call chalu che ane hu andar nathi -> "Join" */}
-                {isGroup && groupCallApi.activeCalls[active.id] && groupCallApi.gcall?.status !== 'joined' && (
-                  <button
-                    type="button"
-                    className="join-call-btn"
-                    onClick={() =>
-                      groupCallApi.joinCall(active.id, groupCallApi.activeCalls[active.id].type, active.name)
-                    }
-                    disabled={Boolean(callApi.call)}
-                    title="Join the ongoing call"
-                  >
-                    {groupCallApi.activeCalls[active.id].type === 'video' ? <VideoIcon /> : <PhoneIcon />}
-                    Join ({groupCallApi.activeCalls[active.id].participants.length})
-                  </button>
-                )}
-                {/* Call buttons: 1-to-1 (block na hoy) ane group (koi call chalu na hoy) */}
-                {(isGroup ? !groupCallApi.activeCalls[active.id] : !active.blocked) && (
-                  <>
-                    <button
-                      type="button"
-                      className="media-btn icon call-start"
-                      onClick={() =>
-                        isGroup ? groupCallApi.joinCall(active.id, 'audio', active.name) : callApi.startCall(active, 'audio')
-                      }
-                      disabled={inAnyCall}
-                      title={isGroup ? 'Group voice call' : 'Voice call'}
-                    >
-                      <PhoneIcon />
-                    </button>
-                    <button
-                      type="button"
-                      className="media-btn icon call-start"
-                      onClick={() =>
-                        isGroup ? groupCallApi.joinCall(active.id, 'video', active.name) : callApi.startCall(active, 'video')
-                      }
-                      disabled={inAnyCall}
-                      title={isGroup ? 'Group video call' : 'Video call'}
-                    >
-                      <VideoIcon />
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  className={'media-btn icon' + (searchOpen ? ' on' : '')}
-                  onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-                  title="Search in this chat"
-                >
-                  <SearchIcon />
+              <button type="button" className="my-status" onClick={() => setShowStatus(true)} title="Set status">
+                {statusLabel(activeStatus(profile)) || '😊 Set status'}
+              </button>
+            </div>
+            <div className="sidebar-actions">
+              <button className="icon-only calls-btn" onClick={() => setShowCalls(true)} title="Call history">
+                📞
+              </button>
+              <button className="new-group-btn" onClick={() => setShowCreateGroup(true)} title="New group">
+                + Group
+              </button>
+              <span className="menu-wrap">
+                <button className="icon-only" onClick={() => setMenuOpen((v) => !v)} title="More">
+                  ⋮
                 </button>
-                <button
-                  type="button"
-                  className="media-btn"
+                {menuOpen && (
+                  <span className="msg-menu side-menu" onMouseLeave={() => setMenuOpen(false)}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowProfile(true);
+                      }}
+                    >
+                      👤 Profile
+                    </button>
+                    {profile?.role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenAdmin();
+                        }}
+                      >
+                        🛡️ Admin panel
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowStatus(true);
+                      }}
+                    >
+                      😊 Set status
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowStarred(true);
+                      }}
+                    >
+                      ⭐ Starred messages
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowCalls(true);
+                      }}
+                    >
+                      📞 Call history
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowSecurity(true);
+                      }}
+                    >
+                      🔒 Security
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setupPin();
+                      }}
+                    >
+                      🔐 {hasLockPin ? 'Change chat lock PIN' : 'Set chat lock PIN'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowArchived(true);
+                      }}
+                    >
+                      🗄️ Archived chats
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setDark((v) => !v);
+                      }}
+                    >
+                      {dark ? '☀️ Light mode' : '🌙 Dark mode'}
+                    </button>
+                    <div className="msg-menu-sep" />
+                    <div className="theme-picker">
+                      <small>🎨 Theme</small>
+                      <div className="theme-swatches">
+                        {THEMES.map((t) => (
+                          <button
+                            key={t.key}
+                            type="button"
+                            className={'theme-swatch' + (colorTheme === t.key ? ' on' : '')}
+                            style={{ '--sw-side': t.side, '--sw-brand': t.brand }}
+                            onClick={() => setColorTheme(t.key)}
+                            title={t.name}
+                            aria-label={`${t.name} theme`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="msg-menu-sep" />
+                    <button type="button" className="danger" onClick={onLogout}>
+                      ⎋ Logout
+                    </button>
+                  </span>
+                )}
+              </span>
+            </div>
+          </div>
+          {showStarred && <StarredPanel me={me} onOpen={openStarred} onClose={() => setShowStarred(false)} />}
+          {showCalls && (
+            <CallHistoryPanel
+              onClose={() => setShowCalls(false)}
+              busy={inAnyCall}
+              onCallUser={(user, type) => callApi.startCall(user, type)}
+              onCallGroup={(group, type) => groupCallApi.joinCall(group.id, type, group.name)}
+            />
+          )}
+
+          {!connected && (
+            <div className="conn-bar" role="status">
+              <span className="conn-dot" /> Not connected to server. Reconnecting...
+            </div>
+          )}
+
+          <div className="chat-filters">
+            {FILTERS.map((f) => (
+              <button key={f.key} className={filter === f.key ? 'active' : ''} onClick={() => setFilter(f.key)}>
+                {f.label}
+                {f.key === 'unread' && unreadChats > 0 && <span className="filter-count">{unreadChats}</span>}
+              </button>
+            ))}
+          </div>
+
+          {notifPermission === 'default' && (
+            <button className="notif-btn" onClick={askPermission}>
+              🔔 Turn on notifications
+            </button>
+          )}
+
+          <div className="chat-list">
+            {showLocked ? (
+              <button type="button" className="archived-row back" onClick={() => setShowLocked(false)}>
+                ← 🔒 Locked chats ({lockedChats.length})
+              </button>
+            ) : (
+              !showArchived &&
+              lockedChats.length > 0 && (
+                <button type="button" className="archived-row" onClick={openLockedChats}>
+                  🔒 Locked chats
+                </button>
+              )
+            )}
+            {showLocked ? null : showArchived ? (
+              <button type="button" className="archived-row back" onClick={() => setShowArchived(false)}>
+                ← Archived chats ({archivedChats.length})
+              </button>
+            ) : (
+              archivedChats.length > 0 && (
+                <button type="button" className="archived-row" onClick={() => setShowArchived(true)}>
+                  🗄️ Archived <span>{archivedChats.length}</span>
+                  {archivedUnread > 0 && <span className="badge muted-badge">{archivedUnread}</span>}
+                </button>
+              )
+            )}
+            {shownChats.length === 0 && (
+              <p className="hint">{showLocked ? 'No locked chats' : showArchived ? 'No archived chats' : emptyText}</p>
+            )}
+            {shownChats.map((c) => (
+              <div
+                key={c.key}
+                className={'user' + (selected?.key === c.key ? ' active' : '')}
+                onClick={() => openChat(c)}
+              >
+                <Avatar
+                  name={c.name}
+                  url={c.avatar_url}
+                  group={c.type === 'group'}
+                  online={c.type === 'user' && online.has(c.id)}
+                />
+                <div className="user-info">
+                  <div className="user-row">
+                    <span className="user-name">
+                      {c.name}
+                      {c.birthday_today && (
+                        <span className="list-status" title="Birthday today!">
+                          🎂
+                        </span>
+                      )}
+                      {activeStatus(c) && (
+                        <span className="list-status" title={statusLabel(activeStatus(c))}>
+                          {activeStatus(c).emoji || '💬'}
+                        </span>
+                      )}
+                    </span>
+                    {c.type === 'group' && groupCallApi.activeCalls[c.id] && (
+                      <span className="live-call" title="Call in progress">
+                        📞 {groupCallApi.activeCalls[c.id].participants.length}
+                      </span>
+                    )}
+                    {c.muted && (
+                      <span className="muted-icon" title="Muted">
+                        🔕
+                      </span>
+                    )}
+                    {c.last_message && (
+                      <small className={'user-time' + (unread[c.key] > 0 ? ' unread' : '')}>
+                        {listTime(c.last_message.created_at)}
+                      </small>
+                    )}
+                  </div>
+                  <div className="user-row">
+                    {renderPreview(c)}
+                    {unread[c.key] > 0 && (
+                      <span className={'badge' + (c.muted ? ' muted-badge' : '')}>{unread[c.key]}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </aside>
+
+        {/* Jamni baju: chat */}
+        <main
+          className={'chat' + (selected && wallpapers[selected.key] ? ` wall-${wallpapers[selected.key]}` : '')}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        >
+          {!selected ? (
+            <div className="empty">Select a user or group on the left to start chatting</div>
+          ) : (
+            <>
+              <div className="chat-head">
+                {/* Fakt mobile ma dekhay (CSS): chat bandh kari ne list par pachha */}
+                <button type="button" className="back-btn" onClick={closeChat} title="Back" aria-label="Back to chats">
+                  <BackIcon />
+                </button>
+                <Avatar
+                  name={active.name}
+                  url={active.avatar_url}
+                  group={isGroup}
                   onClick={() => {
                     setShowMedia(false);
                     setShowInfo((v) => !v);
                   }}
-                  title={isGroup ? 'Group info' : 'Contact info'}
-                >
-                  {isGroup ? '👥' : 'ℹ️'}
-                </button>
-                <button
-                  type="button"
-                  className="media-btn"
-                  onClick={() => {
-                    setShowInfo(false);
-                    setShowMedia((v) => !v);
-                  }}
-                  title="Photos, files and media"
-                >
-                  📁
-                </button>
-                <ChatMenu
-                  chat={active}
-                  isGroup={isGroup}
-                  onInfo={() => {
-                    setShowMedia(false);
-                    setShowInfo(true);
-                  }}
-                  onSearch={() => setSearchOpen(true)}
-                  onMedia={() => {
-                    setShowInfo(false);
-                    setShowMedia(true);
-                  }}
-                  onSelect={() => setSelectedIds(new Set())}
-                  onToggleMute={() => updateSettings(active, { muted: !active.muted })}
-                  onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
-                  onTheme={() => setShowChatTheme(true)}
-                  onDisappearing={() => setShowDisappearing(true)}
-                  onToggleLock={() => toggleLock(active)}
-                  onClearChat={() => clearChat(active)}
-                  onToggleBlock={() => toggleBlock(active)}
-                  onLeaveGroup={leaveGroup}
                 />
-              </div>
-            </div>
-
-            {searchOpen && (
-              <ChatSearchBar
-                query={searchQuery}
-                onQuery={(q) => {
-                  setSearchQuery(q);
-                  setSearchIndex(0);
-                }}
-                count={searchMatches.length}
-                index={searchIndex % Math.max(searchMatches.length, 1)}
-                onNext={() => setSearchIndex((i) => i + 1)}
-                onPrev={() => setSearchIndex((i) => (i - 1 + searchMatches.length) % searchMatches.length)}
-                onClose={closeSearch}
-              />
-            )}
-            <PinnedBar pinned={pinnedMessages} onJump={jumpTo} onUnpin={(m) => pinMessage(m, false)} />
-            {active.disappear_seconds > 0 && (
-              <button type="button" className="disappear-bar" onClick={() => setShowDisappearing(true)}>
-                ⏳ New messages disappear after {timerLabel(active.disappear_seconds)}. Tap to change.
-              </button>
-            )}
-
-            {selectedIds && (
-              <div className="select-bar" role="toolbar" aria-label="Selected messages">
-                <button type="button" className="select-close" onClick={() => setSelectedIds(null)} title="Cancel (Esc)">
-                  ✕
-                </button>
-                <b>{selectedMessages.length} selected</b>
-                <button
-                  type="button"
-                  className="select-delete"
-                  disabled={!selectedMessages.length}
-                  onClick={() => setDeleteTargets(selectedMessages)}
+                <div
+                  className="chat-head-info clickable"
+                  onClick={() => {
+                    setShowMedia(false);
+                    setShowInfo((v) => !v);
+                  }}
                 >
-                  🗑️ Delete
-                </button>
-              </div>
-            )}
-            <div className="messages">
-              {messages.map((m, i) => {
-                const mine = m.sender_id === me.id;
-                const prev = messages[i - 1];
-                const next = messages[i + 1];
-                const newDay = !sameDay(prev?.created_at, m.created_at);
-                // Ek j vyakti na lagatar message ek "group" bane (vachche nani jagya, khuna jodayela)
-                const groupFirst = newDay || prev?.sender_id !== m.sender_id;
-                const groupLast = !next || next.sender_id !== m.sender_id || !sameDay(next.created_at, m.created_at);
-                return (
-                  <Fragment key={m.id}>
-                  {newDay && (
-                    <div className="day-sep">
-                      <span>{dayLabel(m.created_at)}</span>
-                    </div>
+                  <b>
+                    {active.name} {active.muted && <span className="muted-icon">🔕</span>}
+                    {active.birthday_today && (
+                      <span className="muted-icon" title="Birthday today!">
+                        🎂
+                      </span>
+                    )}
+                    {active.disappear_seconds > 0 && (
+                      <span
+                        className="muted-icon"
+                        title={`Disappearing messages: ${timerLabel(active.disappear_seconds)}`}
+                      >
+                        ⏳
+                      </span>
+                    )}
+                  </b>
+                  {isTypingHere ? (
+                    <small className="status typing">{isGroup ? groupTypingText(typersHere) : 'typing...'}</small>
+                  ) : isGroup ? (
+                    <small className="status">
+                      {members.map((m) => (m.id === me.id ? 'You' : m.name)).join(', ') || 'Group'}
+                    </small>
+                  ) : active.blocked ? (
+                    <small className="status">Blocked</small>
+                  ) : (
+                    <small className={online.has(selected.id) ? 'status online' : 'status'}>
+                      {online.has(selected.id) ? 'online' : lastSeenText(active.last_seen)}
+                      {activeStatus(active) && (
+                        <span className="head-status"> · {statusLabel(activeStatus(active))}</span>
+                      )}
+                    </small>
                   )}
-                  <MessageItem
-                    groupFirst={groupFirst}
-                    groupLast={groupLast}
-                    message={m}
-                    mine={mine}
-                    me={me}
-                    // group ma bija na message upar naam (ek j vyakti na lagatar message ma ek j vaar)
-                    showName={isGroup && !mine && messages[i - 1]?.sender_id !== m.sender_id}
-                    nameColor={nameColor(m.sender_id)}
-                    ticks={<MessageTicks message={isGroup ? groupTickStatus(m) : m} />}
-                    highlighted={highlightId === m.id}
-                    nameOf={memberName}
-                    onOpenImage={openImage}
-                    onJumpTo={jumpTo}
-                    onReply={startReply}
-                    onReact={react}
-                    onEdit={startEdit}
-                    onForward={setForwardMsg}
-                    onDelete={(m) => setDeleteTargets([m])}
-                    selectMode={Boolean(selectedIds)}
-                    selected={Boolean(selectedIds?.has(m.id))}
-                    onSelect={toggleSelect}
-                    onVote={votePoll}
-                    onToggleChecklist={toggleChecklistItem}
-                    onAddChecklistItem={addChecklistItem}
-                    onRemind={setRemindMsg}
-                    onOpenViewOnce={openViewOnce}
-                    onReplayEffect={playEffect}
-                    onRsvp={rsvpEvent}
-                    onCopy={copyText}
-                    onRetry={retryMessage}
-                    onDiscard={discardMessage}
-                    onPin={pinMessage}
-                    onStar={starMessage}
-                    onInfo={setInfoMsg}
-                    mentionNames={mentionNames}
-                    search={searchTerm}
-                    searchCurrent={searchCurrentId === m.id}
-                  />
-                  </Fragment>
-                );
-              })}
-              <div ref={bottomRef} />
-            </div>
-
-            {/* Koi type kare che -> chat ni sauthi niche, message box ni upar */}
-            {isTypingHere && (
-              <div
-                className="typing-row"
-                aria-live="polite"
-                aria-label={isGroup ? groupTypingText(typersHere) : `${selected.name} typing`}
-              >
-                <span className="typing-avatar">{initials(isGroup ? memberName(typersHere[0]) : selected.name)}</span>
-                <span className="typing-dots">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              </div>
-            )}
-            <AttachmentTray
-              items={pending}
-              uploading={uploading}
-              onRemove={removePending}
-              allowViewOnce={!isGroup}
-              onToggleViewOnce={(id) =>
-                setPending((old) => old.map((it) => (it.id === id ? { ...it, viewOnce: !it.viewOnce } : it)))
-              }
-            />
-            {(fileError || voice.error) && <div className="file-error-bar">{fileError || voice.error}</div>}
-            {undo && (
-              <div className="undo-bar" role="status">
-                <span>
-                  🗑️ {undo.count > 1 ? `${undo.count} messages deleted` : 'Message deleted'}
-                  {undo.forEveryone ? ' (for everyone)' : ''}
-                </span>
-                <button type="button" onClick={undoDelete}>
-                  Undo ({undo.secondsLeft})
-                </button>
-              </div>
-            )}
-
-            {scheduled.length > 0 && (
-              <button type="button" className="scheduled-bar" onClick={() => setShowScheduledList(true)}>
-                ⏰ {scheduled.length} scheduled {scheduled.length === 1 ? 'message' : 'messages'} · View
-              </button>
-            )}
-
-            {!isGroup && active.blocked ? (
-              <div className="blocked-bar">
-                You blocked {active.name}.{' '}
-                <button type="button" onClick={() => toggleBlock(active)}>
-                  Unblock
-                </button>
-              </div>
-            ) : (
-              <Composer
-                onSchedule={() => setShowSchedule(true)}
-                onCreatePoll={isGroup ? () => setShowPollModal(true) : undefined}
-                onCreateChecklist={isGroup ? () => setShowChecklistModal(true) : undefined}
-                onCreateEvent={isGroup ? () => setShowEventModal(true) : undefined}
-                onDoodle={() => setShowDoodle(true)}
-                silent={silent}
-                onToggleSilent={() => setSilent((v) => !v)}
-                effect={effect}
-                onEffectChange={setEffect}
-                mentionUsers={mentionUsers}
-                text={text}
-                onTextChange={onTextChange}
-                onPaste={onPaste}
-                onSubmit={send}
-                onPickFiles={addFiles}
-                hasFiles={pending.length > 0}
-                uploading={uploading}
-                voice={voice}
-                onSendVoice={sendVoice}
-                onSendMedia={sendMedia}
-                editing={Boolean(editing)}
-                onEscape={cancelBanner}
-                banner={
-                  editing || replyTo ? (
-                    <div className={'compose-banner' + (editing ? ' edit' : '')}>
-                      <div>
-                        <b>
-                          {editing
-                            ? '✏️ Edit message'
-                            : `↩ Replying to ${replyTo.sender_id === me.id ? 'yourself' : replyTo.sender_name || memberName(replyTo.sender_id)}`}
-                        </b>
-                        <span>{shortText(editing || replyTo)}</span>
-                      </div>
-                      <button type="button" onClick={cancelBanner} title="Cancel (Esc)">
-                        ✕
+                </div>
+                <div className="chat-head-actions">
+                  {/* Group ma call chalu che ane hu andar nathi -> "Join" */}
+                  {isGroup && groupCallApi.activeCalls[active.id] && groupCallApi.gcall?.status !== 'joined' && (
+                    <button
+                      type="button"
+                      className="join-call-btn"
+                      onClick={() =>
+                        groupCallApi.joinCall(active.id, groupCallApi.activeCalls[active.id].type, active.name)
+                      }
+                      disabled={Boolean(callApi.call)}
+                      title="Join the ongoing call"
+                    >
+                      {groupCallApi.activeCalls[active.id].type === 'video' ? <VideoIcon /> : <PhoneIcon />}
+                      Join ({groupCallApi.activeCalls[active.id].participants.length})
+                    </button>
+                  )}
+                  {/* Call buttons: 1-to-1 (block na hoy) ane group (koi call chalu na hoy) */}
+                  {(isGroup ? !groupCallApi.activeCalls[active.id] : !active.blocked) && (
+                    <>
+                      <button
+                        type="button"
+                        className="media-btn icon call-start"
+                        onClick={() =>
+                          isGroup
+                            ? groupCallApi.joinCall(active.id, 'audio', active.name)
+                            : callApi.startCall(active, 'audio')
+                        }
+                        disabled={inAnyCall}
+                        title={isGroup ? 'Group voice call' : 'Voice call'}
+                      >
+                        <PhoneIcon />
                       </button>
-                    </div>
-                  ) : null
+                      <button
+                        type="button"
+                        className="media-btn icon call-start"
+                        onClick={() =>
+                          isGroup
+                            ? groupCallApi.joinCall(active.id, 'video', active.name)
+                            : callApi.startCall(active, 'video')
+                        }
+                        disabled={inAnyCall}
+                        title={isGroup ? 'Group video call' : 'Video call'}
+                      >
+                        <VideoIcon />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className={'media-btn icon' + (searchOpen ? ' on' : '')}
+                    onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                    title="Search in this chat"
+                  >
+                    <SearchIcon />
+                  </button>
+                  <button
+                    type="button"
+                    className="media-btn"
+                    onClick={() => {
+                      setShowMedia(false);
+                      setShowInfo((v) => !v);
+                    }}
+                    title={isGroup ? 'Group info' : 'Contact info'}
+                  >
+                    {isGroup ? '👥' : 'ℹ️'}
+                  </button>
+                  <button
+                    type="button"
+                    className="media-btn"
+                    onClick={() => {
+                      setShowInfo(false);
+                      setShowMedia((v) => !v);
+                    }}
+                    title="Photos, files and media"
+                  >
+                    📁
+                  </button>
+                  <ChatMenu
+                    chat={active}
+                    isGroup={isGroup}
+                    onInfo={() => {
+                      setShowMedia(false);
+                      setShowInfo(true);
+                    }}
+                    onSearch={() => setSearchOpen(true)}
+                    onMedia={() => {
+                      setShowInfo(false);
+                      setShowMedia(true);
+                    }}
+                    onSelect={() => setSelectedIds(new Set())}
+                    onToggleMute={() => updateSettings(active, { muted: !active.muted })}
+                    onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
+                    onTheme={() => setShowChatTheme(true)}
+                    onDisappearing={() => setShowDisappearing(true)}
+                    onToggleLock={() => toggleLock(active)}
+                    onClearChat={() => clearChat(active)}
+                    onToggleBlock={() => toggleBlock(active)}
+                    onLeaveGroup={leaveGroup}
+                  />
+                </div>
+              </div>
+
+              {searchOpen && (
+                <ChatSearchBar
+                  query={searchQuery}
+                  onQuery={(q) => {
+                    setSearchQuery(q);
+                    setSearchIndex(0);
+                  }}
+                  count={searchMatches.length}
+                  index={searchIndex % Math.max(searchMatches.length, 1)}
+                  onNext={() => setSearchIndex((i) => i + 1)}
+                  onPrev={() => setSearchIndex((i) => (i - 1 + searchMatches.length) % searchMatches.length)}
+                  onClose={closeSearch}
+                />
+              )}
+              <PinnedBar pinned={pinnedMessages} onJump={jumpTo} onUnpin={(m) => pinMessage(m, false)} />
+              {active.disappear_seconds > 0 && (
+                <button type="button" className="disappear-bar" onClick={() => setShowDisappearing(true)}>
+                  ⏳ New messages disappear after {timerLabel(active.disappear_seconds)}. Tap to change.
+                </button>
+              )}
+
+              {selectedIds && (
+                <div className="select-bar" role="toolbar" aria-label="Selected messages">
+                  <button
+                    type="button"
+                    className="select-close"
+                    onClick={() => setSelectedIds(null)}
+                    title="Cancel (Esc)"
+                  >
+                    ✕
+                  </button>
+                  <b>{selectedMessages.length} selected</b>
+                  <button
+                    type="button"
+                    className="select-delete"
+                    disabled={!selectedMessages.length}
+                    onClick={() => setDeleteTargets(selectedMessages)}
+                  >
+                    🗑️ Delete
+                  </button>
+                </div>
+              )}
+              <div className="messages">
+                {messages.map((m, i) => {
+                  const mine = m.sender_id === me.id;
+                  const prev = messages[i - 1];
+                  const next = messages[i + 1];
+                  const newDay = !sameDay(prev?.created_at, m.created_at);
+                  // Ek j vyakti na lagatar message ek "group" bane (vachche nani jagya, khuna jodayela)
+                  const groupFirst = newDay || prev?.sender_id !== m.sender_id;
+                  const groupLast = !next || next.sender_id !== m.sender_id || !sameDay(next.created_at, m.created_at);
+                  return (
+                    <Fragment key={m.id}>
+                      {newDay && (
+                        <div className="day-sep">
+                          <span>{dayLabel(m.created_at)}</span>
+                        </div>
+                      )}
+                      <MessageItem
+                        groupFirst={groupFirst}
+                        groupLast={groupLast}
+                        message={m}
+                        mine={mine}
+                        me={me}
+                        // group ma bija na message upar naam (ek j vyakti na lagatar message ma ek j vaar)
+                        showName={isGroup && !mine && messages[i - 1]?.sender_id !== m.sender_id}
+                        nameColor={nameColor(m.sender_id)}
+                        ticks={<MessageTicks message={isGroup ? groupTickStatus(m) : m} />}
+                        highlighted={highlightId === m.id}
+                        nameOf={memberName}
+                        onOpenImage={openImage}
+                        onJumpTo={jumpTo}
+                        onReply={startReply}
+                        onReact={react}
+                        onEdit={startEdit}
+                        onForward={setForwardMsg}
+                        onDelete={(m) => setDeleteTargets([m])}
+                        selectMode={Boolean(selectedIds)}
+                        selected={Boolean(selectedIds?.has(m.id))}
+                        onSelect={toggleSelect}
+                        onVote={votePoll}
+                        onToggleChecklist={toggleChecklistItem}
+                        onAddChecklistItem={addChecklistItem}
+                        onRemind={setRemindMsg}
+                        onOpenViewOnce={openViewOnce}
+                        onReplayEffect={playEffect}
+                        onRsvp={rsvpEvent}
+                        onReport={setReportMsg}
+                        onCopy={copyText}
+                        onRetry={retryMessage}
+                        onDiscard={discardMessage}
+                        onPin={pinMessage}
+                        onStar={starMessage}
+                        onInfo={setInfoMsg}
+                        mentionNames={mentionNames}
+                        search={searchTerm}
+                        searchCurrent={searchCurrentId === m.id}
+                      />
+                    </Fragment>
+                  );
+                })}
+                <div ref={bottomRef} />
+              </div>
+
+              {/* Koi type kare che -> chat ni sauthi niche, message box ni upar */}
+              {isTypingHere && (
+                <div
+                  className="typing-row"
+                  aria-live="polite"
+                  aria-label={isGroup ? groupTypingText(typersHere) : `${selected.name} typing`}
+                >
+                  <span className="typing-avatar">{initials(isGroup ? memberName(typersHere[0]) : selected.name)}</span>
+                  <span className="typing-dots">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </div>
+              )}
+              <AttachmentTray
+                items={pending}
+                uploading={uploading}
+                onRemove={removePending}
+                allowViewOnce={!isGroup}
+                onToggleViewOnce={(id) =>
+                  setPending((old) => old.map((it) => (it.id === id ? { ...it, viewOnce: !it.viewOnce } : it)))
                 }
               />
-            )}
+              {(fileError || voice.error) && <div className="file-error-bar">{fileError || voice.error}</div>}
+              {undo && (
+                <div className="undo-bar" role="status">
+                  <span>
+                    🗑️ {undo.count > 1 ? `${undo.count} messages deleted` : 'Message deleted'}
+                    {undo.forEveryone ? ' (for everyone)' : ''}
+                  </span>
+                  <button type="button" onClick={undoDelete}>
+                    Undo ({undo.secondsLeft})
+                  </button>
+                </div>
+              )}
 
-            {dragging && <div className="drop-overlay">📎 Drop files here</div>}
-          </>
+              {scheduled.length > 0 && (
+                <button type="button" className="scheduled-bar" onClick={() => setShowScheduledList(true)}>
+                  ⏰ {scheduled.length} scheduled {scheduled.length === 1 ? 'message' : 'messages'} · View
+                </button>
+              )}
+
+              {!isGroup && active.blocked ? (
+                <div className="blocked-bar">
+                  You blocked {active.name}.{' '}
+                  <button type="button" onClick={() => toggleBlock(active)}>
+                    Unblock
+                  </button>
+                </div>
+              ) : (
+                <Composer
+                  onSchedule={() => setShowSchedule(true)}
+                  onCreatePoll={isGroup ? () => setShowPollModal(true) : undefined}
+                  onCreateChecklist={isGroup ? () => setShowChecklistModal(true) : undefined}
+                  onCreateEvent={isGroup ? () => setShowEventModal(true) : undefined}
+                  onDoodle={() => setShowDoodle(true)}
+                  silent={silent}
+                  onToggleSilent={() => setSilent((v) => !v)}
+                  effect={effect}
+                  onEffectChange={setEffect}
+                  mentionUsers={mentionUsers}
+                  text={text}
+                  onTextChange={onTextChange}
+                  onPaste={onPaste}
+                  onSubmit={send}
+                  onPickFiles={addFiles}
+                  hasFiles={pending.length > 0}
+                  uploading={uploading}
+                  voice={voice}
+                  onSendVoice={sendVoice}
+                  onSendMedia={sendMedia}
+                  editing={Boolean(editing)}
+                  onEscape={cancelBanner}
+                  banner={
+                    editing || replyTo ? (
+                      <div className={'compose-banner' + (editing ? ' edit' : '')}>
+                        <div>
+                          <b>
+                            {editing
+                              ? '✏️ Edit message'
+                              : `↩ Replying to ${replyTo.sender_id === me.id ? 'yourself' : replyTo.sender_name || memberName(replyTo.sender_id)}`}
+                          </b>
+                          <span>{shortText(editing || replyTo)}</span>
+                        </div>
+                        <button type="button" onClick={cancelBanner} title="Cancel (Esc)">
+                          ✕
+                        </button>
+                      </div>
+                    ) : null
+                  }
+                />
+              )}
+
+              {dragging && <div className="drop-overlay">📎 Drop files here</div>}
+            </>
+          )}
+        </main>
+
+        {selected && showMedia && (
+          <MediaPanel user={selected} messages={messages} onOpenImage={openImage} onClose={() => setShowMedia(false)} />
         )}
-      </main>
-
-      {selected && showMedia && (
-        <MediaPanel user={selected} messages={messages} onOpenImage={openImage} onClose={() => setShowMedia(false)} />
-      )}
-      {isGroup && showInfo && (
-        <GroupInfoPanel
-          group={active}
-          members={members}
-          me={me}
-          online={online}
-          allUsers={users}
-          onClose={() => setShowInfo(false)}
-          onLeave={leaveGroup}
-          onToggleMute={() => updateSettings(active, { muted: !active.muted })}
-          onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
-          onClearChat={() => clearChat(active)}
-          onDisappearing={() => setShowDisappearing(true)}
-          onError={setFileError}
-        />
-      )}
-      {selected && !isGroup && showInfo && (
-        <UserInfoPanel
-          user={active}
-          online={online.has(active.id)}
-          lastSeen={lastSeenText(active.last_seen)}
-          onClose={() => setShowInfo(false)}
-          onToggleMute={() => updateSettings(active, { muted: !active.muted })}
-          onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
-          onToggleBlock={() => toggleBlock(active)}
-          onClearChat={() => clearChat(active)}
-          onDisappearing={() => setShowDisappearing(true)}
-        />
-      )}
-      {/* Call ni screen (aavto / jato / chalu) + nano sandesh */}
-      <GroupCallScreen g={groupCallApi} me={me} users={users} />
-      <CallScreen c={callApi} peer={callApi.call ? users.find((u) => u.id === callApi.call.peerId) : null} />
-      {callNotice && <div className="call-notice">📞 {callNotice}</div>}
-      {selected && showChatTheme && (
-        <ChatThemeModal
-          chatName={active.name}
-          value={wallpapers[selected.key] || 'default'}
-          onChange={(w) => setChatWallpaper(selected.key, w)}
-          onClose={() => setShowChatTheme(false)}
-        />
-      )}
-      {selected && showDisappearing && (
-        <DisappearingModal
-          chatName={active.name}
-          isGroup={isGroup}
-          value={active.disappear_seconds || 0}
-          onSave={(seconds) => setDisappearing(active, seconds)}
-          onClose={() => setShowDisappearing(false)}
-        />
-      )}
-      {selected && showSchedule && (
-        <ScheduleModal
-          chatName={active.name}
-          text={text}
-          onSchedule={scheduleMessage}
-          onClose={() => setShowSchedule(false)}
-        />
-      )}
-      {selected && showScheduledList && (
-        <ScheduledListModal
-          items={scheduled}
-          onCancel={cancelScheduled}
-          onClose={() => setShowScheduledList(false)}
-        />
-      )}
-      {isGroup && showPollModal && <PollModal onCreate={createPoll} onClose={() => setShowPollModal(false)} />}
-      {isGroup && showChecklistModal && (
-        <ChecklistModal onCreate={createChecklist} onClose={() => setShowChecklistModal(false)} />
-      )}
-      {isGroup && showEventModal && <EventModal onCreate={createEvent} onClose={() => setShowEventModal(false)} />}
-      {selected && showDoodle && <DoodleModal onSend={sendDoodle} onClose={() => setShowDoodle(false)} />}
-      {showStatus && (
-        <StatusModal profile={profile || me} onSave={saveStatus} onClear={clearStatus} onClose={() => setShowStatus(false)} />
-      )}
-      {remindMsg && (
-        <RemindModal
-          message={remindMsg}
-          onSave={(at) => saveReminder(remindMsg, at)}
-          onRemove={() => removeReminder(remindMsg)}
-          onClose={() => setRemindMsg(null)}
-        />
-      )}
-      {pinPrompt && (
-        <PinModal
-          mode={pinPrompt.mode}
-          hasPin={hasLockPin}
-          title={pinPrompt.title}
-          onSubmit={pinPrompt.onSubmit}
-          onClose={() => setPinPrompt(null)}
-        />
-      )}
-      {playingEffect && (
-        <EffectOverlay key={playingEffect.id} effect={playingEffect.effect} onDone={() => setPlayingEffect(null)} />
-      )}
-      {viewOnceUrl && <ViewOnceViewer url={viewOnceUrl} onClose={() => setViewOnceUrl(null)} />}
-      {birthdayToast && (
-        <div className="reminder-toast birthday-toast" role="status">
-          <span>
-            {birthdayToast.mine ? (
-              <b>🎂 Happy birthday, {me.name}! 🎉</b>
-            ) : (
-              <>
-                🎂 Today is <b>{birthdayToast.users.map((u) => u.name).join(', ')}</b>&apos;s birthday!
-              </>
-            )}
-          </span>
-          {!birthdayToast.mine &&
-            birthdayToast.users.slice(0, 2).map((u) => (
-              <button key={u.id} type="button" onClick={() => wishBirthday(u)}>
-                Wish {birthdayToast.users.length > 1 ? u.name : ''}
-              </button>
-            ))}
-          <button type="button" className="muted" onClick={() => setBirthdayToast(null)} aria-label="Dismiss">
-            ✕
-          </button>
-        </div>
-      )}
-      {reminderToast && (
-        <div className="reminder-toast" role="status">
-          <span>
-            {reminderToast.label ? '📅' : '🔔'} <b>{reminderToast.label || 'Reminder'}:</b>{' '}
-            {reminderToast.message.event?.title || shortText(reminderToast.message)}
-          </span>
-          <button type="button" onClick={() => openReminder(reminderToast)}>
-            Open
-          </button>
-          <button type="button" className="muted" onClick={() => setReminderToast(null)} aria-label="Dismiss">
-            ✕
-          </button>
-        </div>
-      )}
-      {infoMsg && <MessageInfoModal message={infoMsg} onClose={() => setInfoMsg(null)} />}
-      {showProfile && (
-        <ProfileModal profile={profile || me} onClose={() => setShowProfile(false)} onSaved={setProfile} />
-      )}
-      {showSecurity && <SecurityModal onClose={() => setShowSecurity(false)} onSession={onSession} />}
-      {lightboxIndex !== null && images[lightboxIndex] && (
-        <Lightbox
-          images={images}
-          index={lightboxIndex}
-          onChange={setLightboxIndex}
-          onClose={() => setLightboxIndex(null)}
-        />
-      )}
-      {forwardMsg && (
-        <ForwardModal message={forwardMsg} chats={chats} onClose={() => setForwardMsg(null)} onSend={forward} />
-      )}
-      {deleteTargets && (
-        <DeleteModal
-          messages={deleteTargets}
-          meId={me.id}
-          onClose={() => setDeleteTargets(null)}
-          onDelete={confirmDelete}
-        />
-      )}
-      {showCreateGroup && (
-        <CreateGroupModal users={users} onClose={() => setShowCreateGroup(false)} onCreated={onGroupCreated} />
-      )}
-    </div>
+        {isGroup && showInfo && (
+          <GroupInfoPanel
+            group={active}
+            members={members}
+            me={me}
+            online={online}
+            allUsers={users}
+            onClose={() => setShowInfo(false)}
+            onLeave={leaveGroup}
+            onToggleMute={() => updateSettings(active, { muted: !active.muted })}
+            onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
+            onClearChat={() => clearChat(active)}
+            onDisappearing={() => setShowDisappearing(true)}
+            onError={setFileError}
+          />
+        )}
+        {selected && !isGroup && showInfo && (
+          <UserInfoPanel
+            user={active}
+            online={online.has(active.id)}
+            lastSeen={lastSeenText(active.last_seen)}
+            onClose={() => setShowInfo(false)}
+            onToggleMute={() => updateSettings(active, { muted: !active.muted })}
+            onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
+            onToggleBlock={() => toggleBlock(active)}
+            onClearChat={() => clearChat(active)}
+            onDisappearing={() => setShowDisappearing(true)}
+          />
+        )}
+        {/* Call ni screen (aavto / jato / chalu) + nano sandesh */}
+        <GroupCallScreen g={groupCallApi} me={me} users={users} />
+        <CallScreen c={callApi} peer={callApi.call ? users.find((u) => u.id === callApi.call.peerId) : null} />
+        {callNotice && <div className="call-notice">📞 {callNotice}</div>}
+        {selected && showChatTheme && (
+          <ChatThemeModal
+            chatName={active.name}
+            value={wallpapers[selected.key] || 'default'}
+            onChange={(w) => setChatWallpaper(selected.key, w)}
+            onClose={() => setShowChatTheme(false)}
+          />
+        )}
+        {selected && showDisappearing && (
+          <DisappearingModal
+            chatName={active.name}
+            isGroup={isGroup}
+            value={active.disappear_seconds || 0}
+            onSave={(seconds) => setDisappearing(active, seconds)}
+            onClose={() => setShowDisappearing(false)}
+          />
+        )}
+        {selected && showSchedule && (
+          <ScheduleModal
+            chatName={active.name}
+            text={text}
+            onSchedule={scheduleMessage}
+            onClose={() => setShowSchedule(false)}
+          />
+        )}
+        {selected && showScheduledList && (
+          <ScheduledListModal
+            items={scheduled}
+            onCancel={cancelScheduled}
+            onClose={() => setShowScheduledList(false)}
+          />
+        )}
+        {isGroup && showPollModal && <PollModal onCreate={createPoll} onClose={() => setShowPollModal(false)} />}
+        {isGroup && showChecklistModal && (
+          <ChecklistModal onCreate={createChecklist} onClose={() => setShowChecklistModal(false)} />
+        )}
+        {isGroup && showEventModal && <EventModal onCreate={createEvent} onClose={() => setShowEventModal(false)} />}
+        {reportMsg && (
+          <ReportModal
+            message={reportMsg}
+            onReport={(reason) => reportMessage(reportMsg, reason)}
+            onClose={() => setReportMsg(null)}
+          />
+        )}
+        {selected && showDoodle && <DoodleModal onSend={sendDoodle} onClose={() => setShowDoodle(false)} />}
+        {showStatus && (
+          <StatusModal
+            profile={profile || me}
+            onSave={saveStatus}
+            onClear={clearStatus}
+            onClose={() => setShowStatus(false)}
+          />
+        )}
+        {remindMsg && (
+          <RemindModal
+            message={remindMsg}
+            onSave={(at) => saveReminder(remindMsg, at)}
+            onRemove={() => removeReminder(remindMsg)}
+            onClose={() => setRemindMsg(null)}
+          />
+        )}
+        {pinPrompt && (
+          <PinModal
+            mode={pinPrompt.mode}
+            hasPin={hasLockPin}
+            title={pinPrompt.title}
+            onSubmit={pinPrompt.onSubmit}
+            onClose={() => setPinPrompt(null)}
+          />
+        )}
+        {playingEffect && (
+          <EffectOverlay key={playingEffect.id} effect={playingEffect.effect} onDone={() => setPlayingEffect(null)} />
+        )}
+        {viewOnceUrl && <ViewOnceViewer url={viewOnceUrl} onClose={() => setViewOnceUrl(null)} />}
+        {birthdayToast && (
+          <div className="reminder-toast birthday-toast" role="status">
+            <span>
+              {birthdayToast.mine ? (
+                <b>🎂 Happy birthday, {me.name}! 🎉</b>
+              ) : (
+                <>
+                  🎂 Today is <b>{birthdayToast.users.map((u) => u.name).join(', ')}</b>&apos;s birthday!
+                </>
+              )}
+            </span>
+            {!birthdayToast.mine &&
+              birthdayToast.users.slice(0, 2).map((u) => (
+                <button key={u.id} type="button" onClick={() => wishBirthday(u)}>
+                  Wish {birthdayToast.users.length > 1 ? u.name : ''}
+                </button>
+              ))}
+            <button type="button" className="muted" onClick={() => setBirthdayToast(null)} aria-label="Dismiss">
+              ✕
+            </button>
+          </div>
+        )}
+        {reminderToast && (
+          <div className="reminder-toast" role="status">
+            <span>
+              {reminderToast.label ? '📅' : '🔔'} <b>{reminderToast.label || 'Reminder'}:</b>{' '}
+              {reminderToast.message.event?.title || shortText(reminderToast.message)}
+            </span>
+            <button type="button" onClick={() => openReminder(reminderToast)}>
+              Open
+            </button>
+            <button type="button" className="muted" onClick={() => setReminderToast(null)} aria-label="Dismiss">
+              ✕
+            </button>
+          </div>
+        )}
+        {infoMsg && <MessageInfoModal message={infoMsg} onClose={() => setInfoMsg(null)} />}
+        {showProfile && (
+          <ProfileModal profile={profile || me} onClose={() => setShowProfile(false)} onSaved={setProfile} />
+        )}
+        {showSecurity && <SecurityModal onClose={() => setShowSecurity(false)} onSession={onSession} />}
+        {lightboxIndex !== null && images[lightboxIndex] && (
+          <Lightbox
+            images={images}
+            index={lightboxIndex}
+            onChange={setLightboxIndex}
+            onClose={() => setLightboxIndex(null)}
+          />
+        )}
+        {forwardMsg && (
+          <ForwardModal message={forwardMsg} chats={chats} onClose={() => setForwardMsg(null)} onSend={forward} />
+        )}
+        {deleteTargets && (
+          <DeleteModal
+            messages={deleteTargets}
+            meId={me.id}
+            onClose={() => setDeleteTargets(null)}
+            onDelete={confirmDelete}
+          />
+        )}
+        {showCreateGroup && (
+          <CreateGroupModal users={users} onClose={() => setShowCreateGroup(false)} onCreated={onGroupCreated} />
+        )}
+      </div>
+    </>
   );
 }
 
