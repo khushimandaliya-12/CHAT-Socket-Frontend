@@ -1,0 +1,91 @@
+import { apiFetch } from './api';
+import { canPlay } from '../utils/tones';
+
+// ======================================================================
+//  Notification: page same hoy tyare page batave, chhupu / bandh hoy tyare server nu push (public/sw.js) batave.
+//  Banne service worker marfate, karan ke Android Chrome ma "new Notification()" chaltu j nathi.
+// ======================================================================
+const supported = 'Notification' in window && 'serviceWorker' in navigator;
+let pushActive = false; // server aa browser ne push mokali shake che?
+
+const worker = () => navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready);
+
+// 'default' (puchhyu nathi) | 'granted' | 'denied' | 'unsupported'
+export const notificationPermission = () => (supported ? Notification.permission : 'unsupported');
+export const askNotificationPermission = () => Notification.requestPermission(); // button click par j chale
+
+// base64url -> bytes (browser ne server ni chavi aa rite joie)
+const toBytes = (key) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const sameKey = (buffer, bytes) => buffer && new Uint8Array(buffer).every((b, i) => b === bytes[i]);
+
+// Login pachhi: aa browser ne mara naam par push mate nondhavo
+export async function enablePush() {
+  if (notificationPermission() !== 'granted' || !('PushManager' in window)) return;
+  try {
+    const { key } = await apiFetch('/push/key');
+    if (!key) return;
+    const serverKey = toBytes(key);
+    const { pushManager } = await worker();
+    let sub = await pushManager.getSubscription();
+    if (sub && !sameKey(sub.options.applicationServerKey, serverKey)) {
+      await sub.unsubscribe(); // server ni chavi badlai gai
+      sub = null;
+    }
+    if (!sub) sub = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey });
+    await apiFetch('/push/subscribe', { method: 'POST', body: sub.toJSON() });
+    pushActive = true;
+  } catch (err) {
+    console.warn('Push notifications are not available:', err.message);
+  }
+}
+
+// Logout: aa browser par have koi notification na aave. (Session bhunsta PEHLA bolavo)
+export async function disablePush() {
+  pushActive = false;
+  if (!supported) return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = await reg?.pushManager?.getSubscription();
+  if (!sub) return;
+  const { endpoint } = sub;
+  await Promise.allSettled([sub.unsubscribe(), apiFetch('/push/unsubscribe', { method: 'POST', body: { endpoint } })]);
+}
+
+// note = { title, body, tag, person: { name, photo }, data: { chat: { type, id }, messageId? } }
+//   alsoPushed = server pan aa j mokle che, etle page chhupu hoy to ahi na batavo (be vaar na aave)
+//   hasSound = app pote sound vagade che -> system nu sound nahi (be vaar na vage)
+export async function showNotification({ alsoPushed = false, hasSound = false, ...note }) {
+  if (notificationPermission() !== 'granted') return;
+  if (alsoPushed && pushActive && document.hidden) return;
+  const reg = await worker();
+  reg.active.postMessage({ type: 'show-notification', note: { ...note, silent: hasSound && canPlay() } }); // sw.js photo dori ne batave
+}
+
+// sw.js puchhe che: "app pote sound vagadi shake che?" Ha -> popup chup rahe
+if (supported) {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type === 'can-play-sound') e.ports[0].postMessage(canPlay());
+  });
+}
+
+// Chat kholi / call upadyo -> eni notification kadhi nakho
+export async function closeNotifications(tag) {
+  if (!supported) return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  (await reg?.getNotifications({ tag }))?.forEach((n) => n.close());
+}
+
+// Popup par tap (app khuli hati): fn({ chat, messageId })
+export function onNotificationClick(fn) {
+  if (!supported) return () => {};
+  const listener = (e) => e.data?.type === 'notification-click' && fn(e.data.data);
+  navigator.serviceWorker.addEventListener('message', listener);
+  return () => navigator.serviceWorker.removeEventListener('message', listener);
+}
+
+// Popup par tap thi app navi khuli: link ma "?chat=user-5". Ek vaar vaanchi ne link saaf karo.
+export function takeLinkedChat() {
+  const match = new URLSearchParams(window.location.search).get('chat')?.match(/^(user|group)-(\d+)$/);
+  if (!match) return null;
+  window.history.replaceState(window.history.state, '', window.location.pathname);
+  return { type: match[1], id: Number(match[2]) };
+}

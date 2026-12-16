@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../../services/socket';
 import { apiFetch, apiUpload, apiBlob } from '../../services/api';
 import { MAX_FILE_SIZE_MB, MAX_FILES } from '../../config';
-import { fileKind } from '../../utils/file';
+import { fileUrl, fileKind } from '../../utils/file';
 import useVoiceRecorder from '../../hooks/useVoiceRecorder';
 import useMessageDelete from '../../hooks/useMessageDelete';
 import AttachmentTray from '../../components/Chat/AttachmentTray';
@@ -45,6 +45,17 @@ import { loadWallpapers, saveWallpapers } from '../../utils/wallpaper';
 import { SearchIcon, BackIcon } from '../../components/Chat/Icons';
 import { mediaKindOf, mediaLabel } from '../../utils/media';
 import useCall from '../../hooks/useCall';
+import {
+  askNotificationPermission,
+  closeNotifications,
+  enablePush,
+  notificationPermission,
+  onNotificationClick,
+  showNotification,
+  takeLinkedChat,
+} from '../../services/notifications';
+import { chosenSound, playSound } from '../../utils/tones';
+import SoundModal from '../../components/Chat/SoundModal';
 import useBackClose from '../../hooks/useBackClose';
 import useGroupCall from '../../hooks/useGroupCall';
 import useKeepBottom from '../../hooks/useKeepBottom';
@@ -110,6 +121,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const [showProfile, setShowProfile] = useState(false);
   const [showStarred, setShowStarred] = useState(false);
   const [showCalls, setShowCalls] = useState(false); // call history ni yaadi
+  const [soundsFor, setSoundsFor] = useState(null); // 🎵 sound popup: 'app' athva 'chat' (khuli chat)
   const [showSecurity, setShowSecurity] = useState(false); // password badlo / badhe thi logout
   const [showArchived, setShowArchived] = useState(false); // archived chat ni list
   const [menuOpen, setMenuOpen] = useState(false); // sidebar upar "⋮" menu
@@ -179,8 +191,11 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   }, []);
   // 1-to-1 ane group call ek sathe nahi: ek chalu hoy to biji "busy"
   const groupCallRef = useRef(null);
-  const callApi = useCall({ onError: showCallNotice, busy: Boolean(groupCallRef.current?.inCall) });
-  const groupCallApi = useGroupCall({ onError: showCallNotice, busy: Boolean(callApi.call) });
+  // Kai chat nu kayu sound (niche set thay). Locked chat nu alag sound nahi, nahi to awaaj thi khabar pade ke kon che.
+  const soundForRef = useRef(null);
+  const ringTone = (chat, type) => soundForRef.current(type === 'video' ? 'video_sound' : 'voice_sound', chat);
+  const callApi = useCall({ onError: showCallNotice, busy: Boolean(groupCallRef.current?.inCall), ringTone });
+  const groupCallApi = useGroupCall({ onError: showCallNotice, busy: Boolean(callApi.call), ringTone });
   groupCallRef.current = groupCallApi;
   const inAnyCall = Boolean(callApi.call) || groupCallApi.inCall;
   const [dragging, setDragging] = useState(false); // file chat upar kheñchi ne laavya
@@ -188,9 +203,8 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
 
   const [showMedia, setShowMedia] = useState(false); // jamni baju media panel
   const voice = useVoiceRecorder();
-  const [notifPermission, setNotifPermission] = useState(
-    'Notification' in window ? Notification.permission : 'unsupported',
-  );
+  const [notifPermission, setNotifPermission] = useState(notificationPermission);
+  const linkedChat = useRef(undefined); // notification par tap thi app khuli: kai chat kholvi
 
   // socket listener ma latest value joie, etle ref ma pan rakhiye
   const selectedRef = useRef(null);
@@ -199,6 +213,10 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   usersRef.current = users;
   const groupsRef = useRef([]);
   groupsRef.current = groups;
+  soundForRef.current = (field, { type, id }) => {
+    const chat = (type === 'group' ? groups : users).find((c) => c.id === id);
+    return chosenSound(field, chat?.locked ? null : chat, profile);
+  };
   const messagesRef = useRef([]);
   messagesRef.current = messages;
   const loadChatRef = useRef(null); // socket listener mathi taju loadChat bolavva
@@ -424,27 +442,36 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         ? groupsRef.current.find((g) => g.id === msg.group_id)
         : usersRef.current.find((u) => u.id === msg.sender_id);
       const mentionsMe = inGroup && mentionRe(me.name).test(msg.text || '');
-      if ((chat?.muted && !mentionsMe) || msg.silent) return; // mute chat ke 🤫 silent message: popup nahi
-      if ((!chatIsOpen || document.hidden) && window.Notification?.permission === 'granted') {
+      if ((chat?.muted && !mentionsMe) || msg.silent) return; // mute chat ke 🤫 silent message: popup / sound nahi
+      playSound(
+        'message_sound',
+        soundForRef.current('message_sound', inGroup ? { type: 'group', id: msg.group_id } : { type: 'user', id: msg.sender_id }),
+      );
+      if (!chatIsOpen || document.hidden) {
         // Locked chat: kon / shu e popup ma pan nahi
         if (chat?.locked) {
-          new Notification('🔒 New message', { body: 'Open your locked chats to read it', tag: 'locked_chats' });
+          showNotification({
+            title: '🔒 New message',
+            body: 'Open your locked chats to read it',
+            tag: 'locked_chats',
+            alsoPushed: true,
+            hasSound: true,
+          });
           return;
         }
         const title = inGroup
           ? `${msg.sender_name} ${mentionsMe ? 'mentioned you' : ''} @ ${chat?.name || 'Group'}`.replace('  ', ' ')
           : chat?.name || 'New message';
-        const n = new Notification(title, {
+        showNotification({
+          title,
           body:
             msg.text || (mediaKindOf(msg) ? mediaLabel(mediaKindOf(msg)) : msg.file_name ? `📎 ${msg.file_name}` : ''),
-          tag: `chat_${key}`, // ek j chat na ghana message hoy to ek j popup update thay
+          tag: inGroup ? `chat_group_${msg.group_id}` : `chat_user_${msg.sender_id}`, // ek j chat no ek j popup
+          person: personOf(msg.sender_id, msg.sender_name),
+          data: { chat: inGroup ? { type: 'group', id: msg.group_id } : { type: 'user', id: msg.sender_id } },
+          alsoPushed: true,
+          hasSound: true,
         });
-        // popup par click -> aa tab par aavo ane e chat kholo
-        n.onclick = () => {
-          window.focus();
-          if (chat) setSelected({ ...chat, type: inGroup ? 'group' : 'user', key });
-          n.close();
-        };
       }
     };
     socket.on('receive_message', onReceive);
@@ -472,28 +499,32 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     };
     socket.on('message_updated', onUpdated);
 
+    // Popup ma mokalnar no photo
+    const personOf = (id, name) => {
+      const url = usersRef.current.find((u) => u.id === id)?.avatar_url;
+      return { name, photo: url ? fileUrl(url) : null };
+    };
+
     // Koi e MARA message par react karyu -> message jevi j browser notification
     // (chat khuli nathi ATHVA user biji tab/window ma che)
     const onReaction = (r) => {
       const inGroup = Boolean(r.group_id);
       const key = inGroup ? chatKey('group', r.group_id) : chatKey('user', r.user_id);
       const chatIsOpen = selectedRef.current?.key === key;
-      if ((chatIsOpen && !document.hidden) || window.Notification?.permission !== 'granted') return;
+      if (chatIsOpen && !document.hidden) return;
 
       const found = inGroup
         ? groupsRef.current.find((g) => g.id === r.group_id)
         : usersRef.current.find((u) => u.id === r.user_id);
-      if (found?.muted) return; // mute kareli chat
-      const n = new Notification(inGroup ? `${r.user_name} @ ${found?.name || 'Group'}` : r.user_name, {
+      if (found?.muted || found?.locked) return; // mute / lock kareli chat
+      showNotification({
+        title: inGroup ? `${r.user_name} @ ${found?.name || 'Group'}` : r.user_name,
         body: `${r.emoji} reacted to: "${shortText(r)}"`,
         tag: `react_${r.message_id}`, // ek j message par fari react kare to e j popup update thay
+        person: personOf(r.user_id, r.user_name),
+        data: { chat: inGroup ? { type: 'group', id: r.group_id } : { type: 'user', id: r.user_id } },
+        alsoPushed: true,
       });
-      // popup par click -> aa tab par aavo ane e chat kholo
-      n.onclick = () => {
-        window.focus();
-        if (found) setSelected({ ...found, type: inGroup ? 'group' : 'user', key });
-        n.close();
-      };
     };
     socket.on('reaction_added', onReaction);
 
@@ -544,18 +575,13 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     const onReminder = ({ message, chat }) => {
       setReminderToast({ message, chat });
       setMessages((old) => old.map((m) => (m.id === message.id ? { ...m, remind_at: null } : m)));
-      if (window.Notification?.permission === 'granted') {
-        const found = chatsRef.current.find((c) => c.type === chat.type && c.id === chat.id);
-        const n = new Notification('🔔 Reminder', {
-          body: found?.locked ? 'A message in your locked chats' : `${found?.name || 'Chat'}: ${shortText(message)}`,
-          tag: `reminder_${message.id}`,
-        });
-        n.onclick = () => {
-          window.focus();
-          openReminderRef.current?.({ message, chat });
-          n.close();
-        };
-      }
+      const found = chatsRef.current.find((c) => c.type === chat.type && c.id === chat.id);
+      showNotification({
+        title: '🔔 Reminder',
+        body: found?.locked ? 'A message in your locked chats' : `${found?.name || 'Chat'}: ${shortText(message)}`,
+        tag: `reminder_${message.id}`,
+        data: { chat, messageId: message.id },
+      });
     };
     socket.on('reminder', onReminder);
     // 📅 Plan ma koi e Going / Maybe / No kahyu
@@ -565,17 +591,12 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     // 📅 Plan 1 kalak ma sharu thay che: reminder jevi j patti + popup
     const onEventReminder = ({ message, chat }) => {
       setReminderToast({ message, chat, label: 'Starting in 1 hour' });
-      if (window.Notification?.permission === 'granted') {
-        const n = new Notification('📅 Starting in 1 hour', {
-          body: message.event?.title || '',
-          tag: `event_${message.id}`,
-        });
-        n.onclick = () => {
-          window.focus();
-          openReminderRef.current?.({ message, chat });
-          n.close();
-        };
-      }
+      showNotification({
+        title: '📅 Starting in 1 hour',
+        body: message.event?.title || '',
+        tag: `event_${message.id}`,
+        data: { chat, messageId: message.id },
+      });
     };
     socket.on('event_reminder', onEventReminder);
     // 📢 Admin e navi patti muki / kadhi
@@ -695,7 +716,44 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   }, [unread]);
 
   // Browser pase notification ni permission mago (button click par j magvi, e browser no niyam che)
-  const askPermission = () => Notification.requestPermission().then(setNotifPermission);
+  const askPermission = async () => {
+    setNotifPermission(await askNotificationPermission());
+    enablePush();
+  };
+
+  // ---------- Notification par tap -> sidhi e chat ----------
+  const openFromNotification = ({ chat, messageId }) => {
+    const found = chat && chatsRef.current.find((c) => c.type === chat.type && c.id === chat.id);
+    if (!found) return;
+    if (messageId) openReminderRef.current?.({ message: { id: messageId }, chat }); // locked hoy to PIN mange
+    else if (!found.locked) setSelected(found);
+  };
+  const openFromNotificationRef = useRef(openFromNotification);
+  openFromNotificationRef.current = openFromNotification;
+  useEffect(() => onNotificationClick((data) => openFromNotificationRef.current(data)), []);
+
+  // App bandh hati ne tap thi khuli: chats ni yaadi aave etle e chat kholo
+  useEffect(() => {
+    if (linkedChat.current === undefined) linkedChat.current = takeLinkedChat();
+    const chat = linkedChat.current;
+    if (!chat || !(chat.type === 'group' ? groups : users).length) return;
+    linkedChat.current = null;
+    openFromNotificationRef.current({ chat });
+  }, [users, groups]);
+
+  // Chat kholi ke app par pacha aavya -> e chat / call ni notification hatavo
+  useEffect(() => {
+    const clear = () => {
+      if (document.hidden) return;
+      const open = selectedRef.current;
+      if (!open) return;
+      closeNotifications(`chat_${open.type}_${open.id}`);
+      closeNotifications(`call_${open.type}_${open.id}`);
+    };
+    clear();
+    document.addEventListener('visibilitychange', clear);
+    return () => document.removeEventListener('visibilitychange', clear);
+  }, [selected?.key]);
 
   // ---------- 3) Chat kholo tyare juna message DB thi lavo ----------
   // (loadChat niche che; socket listener mate ref ma pan rakhiye - niche set thay)
@@ -1319,6 +1377,15 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     }
   };
 
+  // Aakhi app nu sound (dar chat nu alag: updateSettings)
+  const updateAppSounds = async (changes) => {
+    try {
+      setProfile(await apiFetch('/users/me', { method: 'PATCH', body: changes }));
+    } catch (err) {
+      setFileError(err.message);
+    }
+  };
+
   // ---------- Scheduled messages ("pachhi mokalo") ----------
   // Javab aave tyare e j chat khuli hoy to j yaadi badlo (vachche chat badlay to juni yaadi na aave)
   const loadScheduled = (chat) =>
@@ -1446,6 +1513,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   useBackClose(isGroup && showEventModal, () => setShowEventModal(false));
   useBackClose(showProfile, () => setShowProfile(false));
   useBackClose(showSecurity, () => setShowSecurity(false));
+  useBackClose(soundsFor, () => setSoundsFor(null));
   useBackClose(showStatus, () => setShowStatus(false));
   useBackClose(showCreateGroup, () => setShowCreateGroup(false));
   useBackClose(reportMsg, () => setReportMsg(null));
@@ -1720,6 +1788,15 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                       type="button"
                       onClick={() => {
                         setMenuOpen(false);
+                        setSoundsFor('app');
+                      }}
+                    >
+                      🎵 Sounds
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
                         setShowSecurity(true);
                       }}
                     >
@@ -1807,6 +1884,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             <button className="notif-btn" onClick={askPermission}>
               🔔 Turn on notifications
             </button>
+          )}
+          {notifPermission === 'denied' && (
+            <p className="hint">🔕 Notifications are blocked. Allow them in your browser's site settings.</p>
           )}
 
           <div className="chat-list">
@@ -2050,6 +2130,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                     onToggleMute={() => updateSettings(active, { muted: !active.muted })}
                     onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
                     onTheme={() => setShowChatTheme(true)}
+                    onSounds={() => setSoundsFor('chat')}
                     onDisappearing={() => setShowDisappearing(true)}
                     onToggleLock={() => toggleLock(active)}
                     onClearChat={() => clearChat(active)}
@@ -2278,6 +2359,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
             onClearChat={() => clearChat(active)}
             onDisappearing={() => setShowDisappearing(true)}
+            onSounds={() => setSoundsFor('chat')}
             onError={setFileError}
           />
         )}
@@ -2292,12 +2374,22 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             onToggleBlock={() => toggleBlock(active)}
             onClearChat={() => clearChat(active)}
             onDisappearing={() => setShowDisappearing(true)}
+            onSounds={() => setSoundsFor('chat')}
           />
         )}
         {/* Call ni screen (aavto / jato / chalu) + nano sandesh */}
         <GroupCallScreen g={groupCallApi} me={me} users={users} />
         <CallScreen c={callApi} peer={callApi.call ? users.find((u) => u.id === callApi.call.peerId) : null} />
         {callNotice && <div className="call-notice">📞 {callNotice}</div>}
+        {soundsFor === 'app' && <SoundModal app={profile} onChange={updateAppSounds} onClose={() => setSoundsFor(null)} />}
+        {soundsFor === 'chat' && active && (
+          <SoundModal
+            chat={active}
+            app={profile}
+            onChange={(changes) => updateSettings(active, changes)}
+            onClose={() => setSoundsFor(null)}
+          />
+        )}
         {selected && showChatTheme && (
           <ChatThemeModal
             chatName={active.name}

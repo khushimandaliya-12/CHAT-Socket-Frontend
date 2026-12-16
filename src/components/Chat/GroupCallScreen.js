@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import useBackClose from '../../hooks/useBackClose';
 import Avatar from './Avatar';
 import CallWindow from './CallWindow';
+import FlipCameraButton from './FlipCameraButton';
 import MediaEl from './MediaEl';
 import { HangUpIcon, MicIcon, MicOffIcon, PhoneIcon, VideoIcon, VideoOffIcon } from './Icons';
 
@@ -10,12 +11,12 @@ const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s 
 const PEER_STATUS = { connecting: 'connecting...', reconnecting: 'reconnecting...', failed: "can't connect" };
 
 // Ek vyakti no dabbo (tile): video hoy to video, nahi to avatar
-function Tile({ name, avatarUrl, stream, status, video, mine, lead, muted, cameraOff }) {
+function Tile({ name, avatarUrl, stream, status, video, mine, mirror, lead, muted, cameraOff }) {
   const showVideo = video && stream && !(mine && cameraOff);
   return (
     <div className={'gc-tile' + (mine ? ' mine' : '') + (lead ? ' lead' : '')}>
       {showVideo ? (
-        <MediaEl stream={stream} muted={mine} className={mine ? 'mirror' : ''} />
+        <MediaEl stream={stream} muted={mine} className={mirror ? 'mirror' : ''} />
       ) : (
         <div className="gc-avatar">
           <Avatar name={name} url={avatarUrl} size="xl" />
@@ -100,7 +101,7 @@ function GroupCallScreen({ g, me, users }) {
   else if (gcall.startedAt) headStatus = clock(seconds);
   else if (count > 1) headStatus = 'Connecting...';
   return (
-    <CallWindow className={`group-call ${gcall.type}`} label="Group call" mini={mini} onMiniChange={setMini}>
+    <CallWindow className={`group-call ${gcall.type}`} label="Group call" canHide={isVideo && others.length > 0} mini={mini} onMiniChange={setMini}>
       <div className="gc-head">
         <b>{gcall.groupName}</b>
         <small>
@@ -109,7 +110,7 @@ function GroupCallScreen({ g, me, users }) {
       </div>
 
       <div className={`gc-grid n${Math.min(count, 6)}`}>
-        <Tile name={me.name} avatarUrl={avatarOf(me.id)} stream={localStream} video={isVideo} mine lead={!leadId} muted={muted} cameraOff={cameraOff} />
+        <Tile name={me.name} avatarUrl={avatarOf(me.id)} stream={localStream} video={isVideo} mine mirror={g.camera.facing === 'user'} lead={!leadId} muted={muted} cameraOff={cameraOff} />
         {others.map(([id, p]) => (
           <Tile key={id} name={p.name} avatarUrl={avatarOf(id)} stream={p.stream} status={p.status} video={isVideo} lead={id === leadId} />
         ))}
@@ -126,6 +127,7 @@ function GroupCallScreen({ g, me, users }) {
             <small>{cameraOff ? 'Camera on' : 'Camera off'}</small>
           </button>
         )}
+        {isVideo && <FlipCameraButton camera={g.camera} />}
         <button type="button" className="call-btn decline" onClick={g.leaveCall} title="Leave call">
           <HangUpIcon />
           <small>Leave</small>

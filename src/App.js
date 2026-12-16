@@ -3,12 +3,14 @@ import Login from './pages/Login/Login';
 import Chat from './pages/Chat/Chat';
 import AdminPanel from './pages/Admin/AdminPanel';
 import socket from './services/socket';
-import { getSession, saveSession, clearSession } from './utils/session';
+import { apiFetch } from './services/api';
+import { disablePush, enablePush } from './services/notifications';
+import { getSession, saveSession, clearSession, needsRenewal, onSessionChange } from './utils/session';
 import './styles/App.css';
 import './styles/animations.css';
 
 function App() {
-  // session = { user: { id, name }, token }. Refresh pachhi pan sessionStorage mathi pacho male.
+  // session = { user: { id, name }, token }. Browser fari kholo to pan localStorage mathi pacho male.
   const [session, setSession] = useState(getSession);
   const [view, setView] = useState('chat'); // 'chat' | 'admin' (admin panel, fakt admin ne button dekhay)
 
@@ -17,11 +19,35 @@ function App() {
     setSession(data);
   };
 
-  const logout = () => {
+  const logout = async () => {
+    await disablePush().catch(() => {}); // have aa phone par notification nahi
     clearSession();
     setSession(null);
     setView('chat');
   };
+
+  // Token juno thayo hoy to navo lo. 401 = have login nathi (password badlyo / ban).
+  useEffect(() => {
+    if (!getSession() || !needsRenewal()) return;
+    apiFetch('/auth/renew', { method: 'POST' })
+      .then(login)
+      .catch((err) => err.status === 401 && logout());
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Bija tab ma logout / biju login
+  useEffect(
+    () =>
+      onSessionChange((next) => {
+        setSession(next);
+        if (!next) setView('chat');
+      }),
+    [],
+  );
+
+  // Page bandh hoy tyare pan notification aave (permission aapeli hoy to)
+  useEffect(() => {
+    if (session) enablePush();
+  }, [session]);
 
   // Login hoy tyare j socket connect karo, ane token sathe (server e check karse)
   useEffect(() => {

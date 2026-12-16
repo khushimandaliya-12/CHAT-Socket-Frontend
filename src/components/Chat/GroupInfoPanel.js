@@ -19,6 +19,7 @@ function GroupInfoPanel({
   onToggleArchive,
   onClearChat,
   onDisappearing,
+  onSounds,
   onError,
 }) {
   const [editingName, setEditingName] = useState(false);
@@ -137,6 +138,9 @@ function GroupInfoPanel({
           <button type="button" className="setting-row setting-action" onClick={onDisappearing}>
             <span>⏳ Disappearing messages</span>
             <small>{timerLabel(group.disappear_seconds)}</small>
+          </button>
+          <button type="button" className="setting-row setting-action" onClick={onSounds}>
+            <span>🎵 Custom sounds</span>
           </button>
           <button type="button" className="setting-row setting-action danger" onClick={onClearChat}>
             <span>🧹 Clear chat</span>

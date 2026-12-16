@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../services/socket';
 import { createCallMesh } from '../utils/callMesh';
-import { startRing, stopRing } from '../utils/ringtone';
 import { mediaFlags, saveCall, takeSavedCall } from '../utils/savedCall';
-import { getMedia, ICE_SERVERS } from './useCall';
+import { startRing, stopRing } from '../utils/tones';
+import { getMedia, ICE_SERVERS, SMALL_VIDEO_SIZE } from './useCall';
+import useCameraSwitch from './useCameraSwitch';
 
 // ======================================================================
 //  GROUP voice / video call - vadhu ma vadhu 6 loko
@@ -18,7 +19,7 @@ const RING_TIMEOUT_MS = 30000; // 1-to-1 jetlu j; pachhi pan chat ma "Join" rahe
 const JOIN_TIMEOUT_MS = 10000;
 const END_MESSAGES = { no_answer: 'No one joined the call', ended: 'Group call ended' };
 
-export default function useGroupCall({ onError, busy }) {
+export default function useGroupCall({ onError, busy, ringTone }) {
   const [gcall, setGcall] = useState(null);
   const [peers, setPeers] = useState({});
   const [localStream, setLocalStream] = useState(null);
@@ -34,6 +35,12 @@ export default function useGroupCall({ onError, busy }) {
   const ringTimer = useRef(null);
   const busyRef = useRef(busy);
   busyRef.current = busy; // 1-to-1 call chalu hoy to group ring na vagaado
+
+  const ringToneRef = useRef(ringTone);
+  ringToneRef.current = ringTone; // aavta call nu sound (useCall jevu j)
+
+  const camera = useCameraSwitch({ streamRef, meshRef, localStream, size: SMALL_VIDEO_SIZE, onError });
+  const { setFacing, facingRef } = camera;
 
   const setCall = useCallback((next) => {
     gcallRef.current = next === null ? null : { ...gcallRef.current, ...next };
@@ -56,8 +63,9 @@ export default function useGroupCall({ onError, busy }) {
     setPeers({});
     setMuted(false);
     setCameraOff(false);
+    setFacing('user');
     setCall(null);
-  }, [setCall, silenceRing]);
+  }, [setCall, setFacing, silenceRing]);
 
   const closeWith = useCallback(
     (message) => {
@@ -102,19 +110,20 @@ export default function useGroupCall({ onError, busy }) {
   );
 
   // Camera / mic kholo ane room ma jao. info = { groupId, groupName, type, startedAt }
-  const openCall = async (info, { rejoin = false, muted: mute = false, cameraOff: noCamera = false } = {}) => {
+  const openCall = async (info, { rejoin = false, muted: mute = false, cameraOff: noCamera = false, facing = 'user' } = {}) => {
     silenceRing();
     // Screen turant badlo: be vaar dabavay nahi, ane Leave pan thai shake
     setCall({ ...info, status: 'joining' });
     const mine = ++attempt.current;
     try {
-      const stream = await getMedia(info.type, { small: true });
+      const stream = await getMedia(info.type, { small: true, facing });
       if (mine !== attempt.current) return stream.getTracks().forEach((t) => t.stop()); // camera khulta pehla cut karyu
       stream.getAudioTracks().forEach((t) => (t.enabled = !mute));
       stream.getVideoTracks().forEach((t) => (t.enabled = !noCamera));
       streamRef.current = stream;
       setMuted(mute);
       setCameraOff(noCamera);
+      setFacing(facing);
       setLocalStream(stream);
     } catch (err) {
       if (mine === attempt.current) closeWith(err.message);
@@ -162,7 +171,7 @@ export default function useGroupCall({ onError, busy }) {
     const onRing = ({ group_id, group_name, type, name }) => {
       if (gcallRef.current || busyRef.current) return;
       setCall({ groupId: group_id, groupName: group_name, type, status: 'ringing', callerName: name, startedAt: null });
-      startRing('incoming');
+      startRing(() => ringToneRef.current({ type: 'group', id: group_id }, type));
       ringTimer.current = setTimeout(() => isRinging(group_id) && closeWith('Missed group call'), RING_TIMEOUT_MS);
     };
 
@@ -203,6 +212,7 @@ export default function useGroupCall({ onError, busy }) {
       saveCall('group', {
         call: { groupId: c.groupId, groupName: c.groupName, type: c.type, startedAt: c.startedAt },
         ...mediaFlags(streamRef.current, resumed.current),
+        facing: streamRef.current ? facingRef.current : resumed.current?.facing,
       });
     };
 
@@ -224,13 +234,13 @@ export default function useGroupCall({ onError, busy }) {
       Object.entries(events).forEach(([name, fn]) => socket.off(name, fn));
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [cleanup, closeWith, enterRoom, setCall]);
+  }, [cleanup, closeWith, enterRoom, setCall, facingRef]);
 
   // Refresh pachhi: chalu call ma pachha. Screen j bandh thai (logout / admin panel) -> call chhodo.
   useEffect(() => {
     const saved = takeSavedCall('group');
     resumed.current = saved;
-    if (saved) openCall(saved.call, { rejoin: true, muted: saved.muted, cameraOff: saved.cameraOff });
+    if (saved) openCall(saved.call, { rejoin: true, muted: saved.muted, cameraOff: saved.cameraOff, facing: saved.facing });
     return () => {
       if (gcallRef.current && gcallRef.current.status !== 'ringing') leaveCall();
     };
@@ -249,5 +259,6 @@ export default function useGroupCall({ onError, busy }) {
     declineRing,
     toggleMute,
     toggleCamera,
+    camera,
   };
 }

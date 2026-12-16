@@ -164,6 +164,14 @@ export const HangUpIcon = () => (
   </svg>
 );
 
+// Aagal / pachhal no camera
+export const FlipCameraIcon = () => (
+  <svg {...base}>
+    <path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4v5.5h5.5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 20v-5.5h-5.5" />
+    <circle cx="12" cy="12" r="2.5" />
+  </svg>
+);
+
 // Call ni screen nani / moti
 export const ShrinkIcon = () => (
   <svg {...base}>

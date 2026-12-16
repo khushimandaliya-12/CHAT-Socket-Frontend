@@ -1158,6 +1158,7 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 .call-btn svg { box-sizing: content-box; width: 24px; height: 24px; padding: 16px; border-radius: 50%; background: rgba(255, 255, 255, .16); transition: background .2s, transform .2s var(--ease-pop); }
 .call-btn:hover svg { transform: scale(1.08); background: rgba(255, 255, 255, .26); }
 .call-btn.on svg { background: #fff; color: #111; }
+.call-btn:disabled { opacity: .5; }
 .call-btn small { font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, .8); }
 .call-btn.decline svg { background: #ef4444; }
 .call-btn.decline:hover svg { background: #dc2626; }
@@ -1198,6 +1199,10 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 .gc-avatar { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: radial-gradient(circle, rgba(var(--brand-rgb), .25), transparent 70%); }
 .gc-avatar .avatar.xl { width: 96px; height: 96px; font-size: 36px; }
 .gc-name { position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; font-weight: 800; }
+
+/* Video par tap: button, naam, minimise chhupay (fari tap thi pachha) */
+.call-info.over-video, .gc-head, .gc-name, .call-controls, .call-resize { transition: opacity .2s, visibility .2s; }
+.clean .call-info.over-video, .clean .gc-head, .clean .gc-name, .clean .call-controls, .clean .call-resize { visibility: hidden; opacity: 0; }
 
 /* ---------- Call nani screen ma (chat vaapri shakay) ---------- */
 .call-resize { position: absolute; top: 18px; right: 18px; z-index: 4; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff; }
@@ -1570,6 +1575,13 @@ body.dark .chat.wall-sand, body.dark .wall-option.wall-sand { --chat-bg: #201c12
 .doodle-sizes button:hover { background: var(--hover); }
 .doodle-sizes button.on { background: var(--brand-soft); }
 .doodle-sizes button span { display: block; border-radius: 50%; background: var(--text); }
+
+/* ---------- 🎵 Sounds popup ---------- */
+.sound-row { display: flex; align-items: flex-end; gap: 10px; }
+.sound-row label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; font-size: 14px; font-weight: 700; }
+.sound-row select { width: 100%; height: 42px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; font-weight: 600; }
+.sound-row button { flex-shrink: 0; width: 42px; height: 42px; border-radius: 50%; background: var(--surface-2); color: var(--brand); font-size: 14px; }
+.sound-row button.on { background: var(--brand); color: #fff; }
 
 /* ---------- 📢 Announcement patti ---------- */
 .announce-bar { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 38px; padding: 8px 16px; background: var(--brand); color: #fff; font-size: 13.5px; font-weight: 600; text-align: center; }

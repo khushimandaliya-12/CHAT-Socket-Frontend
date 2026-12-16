@@ -124,10 +124,18 @@ export function createCallMesh({ iceServers, localStream, send, onChange }) {
     }
   };
 
+  // Camera badlyo: badha ne navu video (jodan fari karvu nathi padtu)
+  const replaceVideo = (track) => {
+    members.forEach((m) => {
+      const sender = m.pc?.getSenders().find((s) => s.track?.kind === 'video');
+      sender?.replaceTrack(track).catch(() => {});
+    });
+  };
+
   const close = () => {
     members.forEach(closePc);
     members.clear();
   };
 
-  return { add, remove, call, handleSignal, close };
+  return { add, remove, call, handleSignal, replaceVideo, close };
 }

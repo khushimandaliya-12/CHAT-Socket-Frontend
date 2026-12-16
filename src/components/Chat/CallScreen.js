@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import useDraggable from '../../hooks/useDraggable';
 import Avatar from './Avatar';
 import CallWindow from './CallWindow';
+import FlipCameraButton from './FlipCameraButton';
 import MediaEl from './MediaEl';
 import { HangUpIcon, MicIcon, MicOffIcon, PhoneIcon, VideoIcon, VideoOffIcon } from './Icons';
 
 // Banne video: motu (aakhi screen) + nanu (khune, khasedi shakay).
 // Nana par tap -> banne ni jagya badlay. <video> e j rahe che, fakt class badlay che, etle awaaj atke nahi.
 // mini = aakhi call nani che: hamesha samne valu video j dekhay.
-function CallVideos({ localStream, remoteStream, cameraOff, calling, mini, floorRef }) {
+function CallVideos({ localStream, remoteStream, cameraOff, mirror, calling, mini, floorRef }) {
   const [swapped, setSwapped] = useState(false);
   const canSwap = !!(localStream && remoteStream);
   const mineIsBig = canSwap && swapped && !mini;
@@ -36,8 +37,8 @@ function CallVideos({ localStream, remoteStream, cameraOff, calling, mini, floor
       )}
       {localStream && (
         <div {...(mineIsBig ? big : small)}>
-          {/* Maru video aaynani jem ultu */}
-          <MediaEl stream={localStream} muted className={'mirror' + (cameraOff ? ' off' : '')} />
+          {/* Aagal na camera ma maru video aaynani jem ultu */}
+          <MediaEl stream={localStream} muted className={(mirror ? 'mirror' : '') + (cameraOff ? ' off' : '')} />
           {cameraOff && <span>Camera off</span>}
         </div>
       )}
@@ -84,12 +85,13 @@ function CallScreen({ c, peer }) {
   const showVideos = isVideo && (call.status === 'active' || call.status === 'connecting' || call.status === 'calling');
 
   return (
-    <CallWindow className={`${isVideo ? 'video' : 'audio'} ${call.status}`} label="Call" ringing={call.status === 'ringing'} mini={mini} onMiniChange={setMini}>
+    <CallWindow className={`${isVideo ? 'video' : 'audio'} ${call.status}`} label="Call" ringing={call.status === 'ringing'} canHide={showVideos && Boolean(remoteStream)} mini={mini} onMiniChange={setMini}>
       {showVideos && (
         <CallVideos
           localStream={localStream}
           remoteStream={remoteStream}
           cameraOff={cameraOff}
+          mirror={c.camera.facing === 'user'}
           calling={call.status === 'calling'}
           mini={mini}
           floorRef={controlsRef}
@@ -136,6 +138,7 @@ function CallScreen({ c, peer }) {
                 <small>{cameraOff ? 'Camera on' : 'Camera off'}</small>
               </button>
             )}
+            {isVideo && <FlipCameraButton camera={c.camera} />}
             <button type="button" className="call-btn decline" onClick={() => c.endCall()} title="End call">
               <HangUpIcon />
               <small>{call.status === 'calling' ? 'Cancel' : 'End'}</small>

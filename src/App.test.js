@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
 import { passwordStrength } from './utils/password';
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => localStorage.clear());
 
 // Login na hoy tyare Login screen dekhavi joie
 test('login screen dekhay che', () => {

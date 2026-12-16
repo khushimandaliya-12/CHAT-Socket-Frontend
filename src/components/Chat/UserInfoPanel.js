@@ -15,6 +15,7 @@ function UserInfoPanel({
   onToggleBlock,
   onClearChat,
   onDisappearing,
+  onSounds,
 }) {
   return (
     <aside className="media-panel">
@@ -63,6 +64,9 @@ function UserInfoPanel({
           <button type="button" className="setting-row setting-action" onClick={onDisappearing}>
             <span>⏳ Disappearing messages</span>
             <small>{timerLabel(user.disappear_seconds)}</small>
+          </button>
+          <button type="button" className="setting-row setting-action" onClick={onSounds}>
+            <span>🎵 Custom sounds</span>
           </button>
           <button type="button" className="setting-row setting-action danger" onClick={onClearChat}>
             <span>🧹 Clear chat</span>

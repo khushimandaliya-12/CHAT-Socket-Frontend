@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../services/socket';
+import useCameraSwitch from './useCameraSwitch';
 import { createCallMesh } from '../utils/callMesh';
-import { startRing, stopRing } from '../utils/ringtone';
 import { mediaFlags, saveCall, takeSavedCall } from '../utils/savedCall';
+import { startDialling, startRing, stopRing } from '../utils/tones';
 
 // ======================================================================
 //  Voice / Video call (WebRTC) - 1 to 1
@@ -26,15 +27,19 @@ const CONNECT_LIMIT_MS = 30000; // aatla samay ma na jodaay / pachhu na jodaay t
 // STEP 2: Mic / camera chalu karo (browser "Allow?" puchhe)
 // ---------------------------------------------------------------
 //    small = group call: dar vyakti ne alag video jay, etle nanu rakho (phone / net par bhar ochho)
-export async function getMedia(type, { small = false } = {}) {
-  const size = small ? { width: { ideal: 640 }, height: { ideal: 480 } } : { width: { ideal: 1280 }, height: { ideal: 720 } };
+//    facing = 'user' (aagal no camera) | 'environment' (pachhal no)
+export const VIDEO_SIZE = { width: { ideal: 1280 }, height: { ideal: 720 } };
+export const SMALL_VIDEO_SIZE = { width: { ideal: 640 }, height: { ideal: 480 } };
+
+export async function getMedia(type, { small = false, facing = 'user' } = {}) {
+  const size = small ? SMALL_VIDEO_SIZE : VIDEO_SIZE;
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('Calls need a secure (https) link or localhost');
   }
   try {
     return await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
-      video: type === 'video' ? { ...size, facingMode: 'user' } : false,
+      video: type === 'video' ? { ...size, facingMode: facing } : false,
     });
   } catch (err) {
     if (err.name === 'NotAllowedError') throw new Error('Allow microphone/camera access to make calls');
@@ -44,7 +49,8 @@ export async function getMedia(type, { small = false } = {}) {
   }
 }
 
-export default function useCall({ onError, busy }) {
+// ringTone({ type, id }, 'audio' | 'video') -> aavta call nu sound (chat mate alag hoy shake)
+export default function useCall({ onError, busy, ringTone }) {
   const [call, setCall] = useState(null);
   const [localStream, setLocalStream] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
@@ -58,6 +64,12 @@ export default function useCall({ onError, busy }) {
   const dropTimer = useRef(null);
   const busyRef = useRef(busy);
   busyRef.current = busy; // group call ma chhu? to 1-to-1 call "busy"
+
+  const ringToneRef = useRef(ringTone);
+  ringToneRef.current = ringTone;
+
+  const camera = useCameraSwitch({ streamRef, meshRef, localStream, size: VIDEO_SIZE, onError });
+  const { setFacing, facingRef } = camera;
 
   const update = useCallback((next) => {
     callRef.current = next === null ? null : { ...callRef.current, ...next };
@@ -78,8 +90,9 @@ export default function useCall({ onError, busy }) {
     setRemoteStream(null);
     setMuted(false);
     setCameraOff(false);
+    setFacing('user');
     update(null);
-  }, [update]);
+  }, [update, setFacing]);
 
   // ---------------------------------------------------------------
   // STEP 3 + 4: samne vala sathe jodan. Offer / answer / ICE ane fari prayatna callMesh sambhale.
@@ -114,8 +127,8 @@ export default function useCall({ onError, busy }) {
   };
 
   // Chalu call mate mic/camera. false = aatli var ma call kapai gayo
-  const openMedia = async (type) => {
-    const stream = await getMedia(type);
+  const openMedia = async (type, facing = 'user') => {
+    const stream = await getMedia(type, { facing });
     if (!callRef.current) {
       stream.getTracks().forEach((t) => t.stop());
       return false;
@@ -136,7 +149,7 @@ export default function useCall({ onError, busy }) {
       return onError?.(err.message);
     }
     update({ peerId: user.id, peerName: user.name, type, direction: 'out', status: 'calling', startedAt: null });
-    startRing('outgoing');
+    startDialling();
     socket.emit('call:invite', { to: user.id, type }, (res) => {
       if (res?.error) {
         cleanup();
@@ -166,12 +179,13 @@ export default function useCall({ onError, busy }) {
     socket.emit('call:accept', { to: c.peerId });
   };
 
-  // ---------- Refresh pachhi: e j call ma pachha. saved = { call, muted, cameraOff } ----------
+  // ---------- Refresh pachhi: e j call ma pachha. saved = { call, muted, cameraOff, facing } ----------
   const resumeCall = async (saved) => {
     const { peerId, type } = saved.call;
     update({ ...saved.call, status: 'connecting' });
     try {
-      if (!(await openMedia(type))) return;
+      if (!(await openMedia(type, saved.facing))) return;
+      setFacing(saved.facing);
     } catch (err) {
       return endCall(err.message);
     }
@@ -217,12 +231,13 @@ export default function useCall({ onError, busy }) {
     const isMyPeer = (from) => callRef.current && callRef.current.peerId === from;
 
     const onIncoming = ({ from, name, type }) => {
+      if (callRef.current?.status === 'ringing' && callRef.current.peerId === from) return; // e j ring fari aavi (net pachhu aavyu)
       if (callRef.current || busyRef.current) {
         socket.emit('call:reject', { to: from, busy: true }); // hu biji call ma chhu
         return;
       }
       update({ peerId: from, peerName: name, type, direction: 'in', status: 'ringing', startedAt: null });
-      startRing('incoming');
+      startRing(() => ringToneRef.current({ type: 'user', id: from }, type));
     };
 
     // Samne vale upadyo -> hu "offer" banavi ne mokalu
@@ -301,6 +316,7 @@ export default function useCall({ onError, busy }) {
       saveCall('direct', {
         call: { peerId: c.peerId, peerName: c.peerName, type: c.type, direction: c.direction, startedAt: c.startedAt },
         ...mediaFlags(streamRef.current, saved),
+        facing: streamRef.current ? facingRef.current : saved?.facing,
       });
     };
     window.addEventListener('pagehide', onPageHide);
@@ -322,5 +338,6 @@ export default function useCall({ onError, busy }) {
     endCall,
     toggleMute,
     toggleCamera,
+    camera,
   };
 }
