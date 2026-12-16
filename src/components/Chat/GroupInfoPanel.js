@@ -12,7 +12,8 @@ function GroupInfoPanel({
   members,
   me,
   online,
-  allUsers,
+  people, // /users ni yaadi: contact + group na sathi
+  contacts, // useContacts()
   onClose,
   onLeave,
   onToggleMute,
@@ -59,7 +60,11 @@ function GroupInfoPanel({
     call(() => apiFetch(`/groups/${group.id}/members/${m.id}`, { method: 'PATCH', body: { role } }));
   };
 
-  const notMembers = allUsers.filter((u) => !members.some((m) => m.id === u.id));
+  // Contact na hoy eva member ne ahi thi j chat request
+  const REQUEST_LABELS = { none: 'Request', sent: 'Requested', received: 'Accept' };
+  const needsRequest = (m) => people.some((u) => u.id === m.id && !u.contact);
+
+  const notMembers = people.filter((u) => u.contact && !members.some((m) => m.id === u.id));
 
   return (
     <aside className="media-panel">
@@ -161,6 +166,17 @@ function GroupInfoPanel({
               <span className="member-name">
                 {m.id === me.id ? 'You' : nameOf(m.id, m.name)} <small className="user-handle">@{m.username}</small>
               </span>
+              {needsRequest(m) && (
+                <button
+                  type="button"
+                  className="link-btn"
+                  disabled={contacts.relationWith(m.id) === 'sent'}
+                  onClick={() => call(() => contacts.connect(m.id))}
+                  title="Chat request"
+                >
+                  {REQUEST_LABELS[contacts.relationWith(m.id)]}
+                </button>
+              )}
               {m.role === 'admin' && <span className="role-badge">Admin</span>}
               {isAdmin && m.id !== me.id && (
                 <span className="member-menu-wrap">

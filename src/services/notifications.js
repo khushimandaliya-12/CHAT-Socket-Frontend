@@ -50,7 +50,7 @@ export async function disablePush() {
   await Promise.allSettled([sub.unsubscribe(), apiFetch('/push/unsubscribe', { method: 'POST', body: { endpoint } })]);
 }
 
-// note = { title, body, tag, person: { name, photo }, canReply, data: { chat: { type, id }, messageId? } }
+// note = { title, body, tag, person: { name, photo }, canReply, data: { chat: { type, id }, messageId? } athva { page: 'requests' } }
 //   alsoPushed = server pan aa j mokle che, etle page chhupu hoy to ahi na batavo (be vaar na aave)
 //   hasSound = app pote sound vagade che -> system nu sound nahi (be vaar na vage)
 export async function showNotification({ alsoPushed = false, hasSound = false, ...note }) {
@@ -74,7 +74,7 @@ export async function closeNotifications(tag) {
   (await reg?.getNotifications({ tag }))?.forEach((n) => n.close());
 }
 
-// sw.js no sandesh: popup par tap -> onClick({ chat, messageId }), popup ma lakhelo javab -> onReply({ chat, text })
+// sw.js no sandesh: popup par tap -> onClick({ chat, messageId, page }), popup ma lakhelo javab -> onReply({ chat, text })
 export function onNotificationAction({ onClick, onReply }) {
   if (!supported) return () => {};
   const listener = (e) => {
@@ -85,10 +85,13 @@ export function onNotificationAction({ onClick, onReply }) {
   return () => navigator.serviceWorker.removeEventListener('message', listener);
 }
 
-// Popup par tap thi app navi khuli: link ma "?chat=user-5". Ek vaar vaanchi ne link saaf karo.
-export function takeLinkedChat() {
-  const match = new URLSearchParams(window.location.search).get('chat')?.match(/^(user|group)-(\d+)$/);
-  if (!match) return null;
+// Popup par tap thi app navi khuli: link ma "?chat=user-5" ke "?open=requests". Ek vaar vaanchi ne link saaf karo.
+//   -> { chat } | { page } | null
+export function takeLink() {
+  const params = new URLSearchParams(window.location.search);
+  const chat = params.get('chat')?.match(/^(user|group)-(\d+)$/);
+  const page = params.get('open');
+  if (!chat && !page) return null;
   window.history.replaceState(window.history.state, '', window.location.pathname);
-  return { type: match[1], id: Number(match[2]) };
+  return chat ? { chat: { type: chat[1], id: Number(chat[2]) } } : { page };
 }

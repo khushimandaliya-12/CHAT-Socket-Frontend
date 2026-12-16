@@ -84,7 +84,7 @@ self.addEventListener('message', (event) => {
 
 const openPages = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
 
-// Server thi aavyu: { title, body, tag, chat, person, call, reply } (backend/utils/push.js)
+// Server thi aavyu: { title, body, tag, chat, page, person, call, reply } (backend/utils/push.js)
 async function showPush(note) {
   const pages = await openPages();
   if (!mustShow && pages.some((p) => p.visibilityState === 'visible')) return; // app same j che, page pote batave che
@@ -100,22 +100,23 @@ async function showPush(note) {
     requireInteraction: Boolean(note.call),
     ...(!silent && { vibrate: note.call ? [400, 200, 400, 200, 400, 200, 400] : [200] }),
     canReply: Boolean(note.reply),
-    data: { chat: note.chat, reply: note.reply },
+    data: { chat: note.chat, page: note.page, reply: note.reply },
   });
 }
 self.addEventListener('push', (event) => {
   if (event.data) event.waitUntil(showPush(event.data.json()));
 });
 
-// Popup par tap: app khuli hoy to aagal lavo, nahi to kholo. Banne ma sidhi e j chat.
+// Popup par tap: app khuli hoy to aagal lavo, nahi to kholo. Banne ma sidhi e j chat (ke chat request ni yaadi).
 async function openApp(data) {
   const [page] = await openPages();
   if (page) {
     page.postMessage({ type: 'notification-click', data });
     return page.focus();
   }
-  const { chat } = data;
-  return self.clients.openWindow(chat ? `/?chat=${chat.type}-${chat.id}` : '/');
+  const { chat, page: target } = data;
+  if (chat) return self.clients.openWindow(`/?chat=${chat.type}-${chat.id}`);
+  return self.clients.openWindow(target ? `/?open=${target}` : '/');
 }
 
 // Popup ma lakhelo javab mokalo. reply = server ni chitthi (backend/utils/pushTickets.js).

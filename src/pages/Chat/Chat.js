@@ -52,11 +52,14 @@ import {
   notificationPermission,
   onNotificationAction,
   showNotification,
-  takeLinkedChat,
+  takeLink,
 } from '../../services/notifications';
 import { withNickname } from '../../utils/contacts';
 import { chosenSound, playSound } from '../../utils/tones';
 import SoundModal from '../../components/Chat/SoundModal';
+import RequestsPanel from '../../components/Chat/RequestsPanel';
+import SearchResults from '../../components/Chat/SearchResults';
+import useContacts from '../../hooks/useContacts';
 import useBackClose from '../../hooks/useBackClose';
 import useGroupCall from '../../hooks/useGroupCall';
 import useKeepBottom from '../../hooks/useKeepBottom';
@@ -97,7 +100,7 @@ const NAME_COLORS = ['#e17076', '#7bc862', '#65aadd', '#a695e7', '#ee7aae', '#6e
 const nameColor = (id) => NAME_COLORS[id % NAME_COLORS.length];
 
 function Chat({ me, onLogout, onSession, onOpenAdmin }) {
-  const [users, setUsers] = useState([]);
+  const [users, setUsers] = useState([]); // mara contact + group na sathi (contact: false)
   const [groups, setGroups] = useState([]);
   // selected = khuli chat: { type: 'user' | 'group', id, key, name, ... }
   const [selected, setSelected] = useState(null);
@@ -116,6 +119,10 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const typingTimer = useRef(null); // hu type karvanu bandh karu tyare "stop" mokalva
   const typingTo = useRef(null); // hu atyare kai chat ne "typing" batavi rahyo chhu
   const [showCreateGroup, setShowCreateGroup] = useState(false);
+  // ---------- Chat request + sidebar search ----------
+  const contactsApi = useContacts();
+  const [showRequests, setShowRequests] = useState(false);
+  const [listSearch, setListSearch] = useState('');
   const [showInfo, setShowInfo] = useState(false); // jamni baju info panel (group info / contact info)
   // ---------- Profile / setting ----------
   const [profile, setProfile] = useState(null); // mari profile { name, avatar_url, about }
@@ -205,7 +212,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const [showMedia, setShowMedia] = useState(false); // jamni baju media panel
   const voice = useVoiceRecorder();
   const [notifPermission, setNotifPermission] = useState(notificationPermission);
-  const linkedChat = useRef(undefined); // notification par tap thi app khuli: kai chat kholvi
+  const link = useRef(undefined); // notification par tap thi app khuli: { chat } ke { page } kholvu
 
   // socket listener ma latest value joie, etle ref ma pan rakhiye
   const selectedRef = useRef(null);
@@ -281,6 +288,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         .catch(() => {});
     socket.on('users_changed', loadProfile);
     socket.on('groups_changed', loadGroups);
+    socket.on('groups_changed', loadUsers); // group ma nava sathi
 
     // ---------- ONLINE / LAST SEEN ----------
     const onOnlineUsers = (ids) => setOnline(new Set(ids));
@@ -621,6 +629,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       socket.off('users_changed', loadUsers);
       socket.off('users_changed', loadProfile);
       socket.off('groups_changed', loadGroups);
+      socket.off('groups_changed', loadUsers);
       socket.off('typing', onTyping);
       Object.values(typingTimeouts).forEach(clearTimeout);
       socket.off('online_users', onOnlineUsers);
@@ -731,7 +740,12 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   };
 
   // ---------- Notification par tap -> sidhi e chat ----------
-  const openFromNotification = ({ chat, messageId }) => {
+  const openFromNotification = ({ chat, messageId, page }) => {
+    if (page === 'requests') {
+      setSelected(null); // phone ma chat khuli hoy to list par aavo
+      setShowRequests(true);
+      return;
+    }
     const found = chat && chatsRef.current.find((c) => c.type === chat.type && c.id === chat.id);
     if (!found) return;
     if (messageId) openReminderRef.current?.({ message: { id: messageId }, chat }); // locked hoy to PIN mange
@@ -759,11 +773,12 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
 
   // App bandh hati ne tap thi khuli: chats ni yaadi aave etle e chat kholo
   useEffect(() => {
-    if (linkedChat.current === undefined) linkedChat.current = takeLinkedChat();
-    const chat = linkedChat.current;
-    if (!chat || !(chat.type === 'group' ? groups : users).length) return;
-    linkedChat.current = null;
-    openFromNotificationRef.current({ chat });
+    if (link.current === undefined) link.current = takeLink();
+    if (!link.current) return;
+    const { chat } = link.current;
+    if (chat && !(chat.type === 'group' ? groups : users).length) return;
+    openFromNotificationRef.current(link.current);
+    link.current = null;
   }, [users, groups]);
 
   // Chat kholi ke app par pacha aavya -> e chat / call ni notification hatavo
@@ -858,6 +873,15 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
 
   // Sidebar ma click -> e chat kholo
   const openChat = (chat) => setSelected(chat);
+  const openFromSearch = (chat) => {
+    setListSearch('');
+    openChat(chat);
+  };
+  // Request sweekarai: navi chat turant kholo
+  const openNewContact = (person) => {
+    loadUsers();
+    openFromSearch({ ...withNickname(person), type: 'user', key: chatKey('user', person.id) });
+  };
 
   // ---------- 4) Typing signal mokalo ----------
   const emitTyping = (chat, isTyping) => {
@@ -1522,6 +1546,8 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   useBackClose(showArchived, () => setShowArchived(false));
   useBackClose(showStarred, () => setShowStarred(false));
   useBackClose(showCalls, () => setShowCalls(false));
+  useBackClose(showRequests, () => setShowRequests(false));
+  useBackClose(listSearch, () => setListSearch(''));
   useBackClose(menuOpen, () => setMenuOpen(false));
   useBackClose(selected, closeChat);
   useBackClose(selected && searchOpen, closeSearch);
@@ -1651,8 +1677,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const groupTypingText = (ids) => `${ids.map((id) => nameOf(id)).join(', ')} typing...`;
 
   // ---------- Sidebar ni list: users + groups, chhelli vaat vala upar ----------
+  const contacts = users.filter((u) => u.contact);
   const chats = [
-    ...users.map((u) => ({ ...u, type: 'user', key: chatKey('user', u.id) })),
+    ...contacts.map((u) => ({ ...u, type: 'user', key: chatKey('user', u.id) })),
     ...groups.map((g) => ({ ...g, type: 'group', key: chatKey('group', g.id) })),
   ].sort((a, b) => {
     const ta = a.last_message ? new Date(a.last_message.created_at).getTime() : 0;
@@ -1679,11 +1706,13 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     return true;
   });
   const emptyText = {
-    all: 'No other users yet. Register a new account in another tab.',
+    all: 'No chats yet. Search for a friend by name above.',
     unread: 'All caught up 🎉',
     read: 'No read chats yet',
     groups: 'No groups yet. Create one with "+ Group" above.',
   }[filter];
+  const newRequests = contactsApi.requests.received.length;
+  const requestCount = newRequests + contactsApi.requests.sent.length;
   const pinnedMessages = messages
     .filter((m) => m.pinned_at && !m.deleted_at)
     .sort((a, b) => new Date(b.pinned_at) - new Date(a.pinned_at));
@@ -1879,6 +1908,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             </div>
           </div>
           {showStarred && <StarredPanel me={me} nameOf={nameOf} onOpen={openStarred} onClose={() => setShowStarred(false)} />}
+          {showRequests && (
+            <RequestsPanel contacts={contactsApi} onConnected={openNewContact} onClose={() => setShowRequests(false)} />
+          )}
           {showCalls && (
             <CallHistoryPanel
               nameOf={nameOf}
@@ -1894,6 +1926,23 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
               <span className="conn-dot" /> Not connected to server. Reconnecting...
             </div>
           )}
+
+          <div className="list-search">
+            <SearchIcon />
+            <input
+              value={listSearch}
+              onChange={(e) => setListSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setListSearch('')}
+              placeholder="Search people and groups"
+              aria-label="Search people and groups"
+              maxLength={100}
+            />
+            {listSearch && (
+              <button type="button" onClick={() => setListSearch('')} title="Clear" aria-label="Clear search">
+                ✕
+              </button>
+            )}
+          </div>
 
           <div className="chat-filters">
             {FILTERS.map((f) => (
@@ -1913,7 +1962,22 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             <p className="hint">🔕 Notifications are blocked. Allow them in your browser's site settings.</p>
           )}
 
-          <div className="chat-list">
+          {listSearch.trim() && (
+            <SearchResults
+              query={listSearch}
+              chats={visibleChats}
+              contacts={contactsApi}
+              onOpenChat={openFromSearch}
+              onConnected={openNewContact}
+            />
+          )}
+          <div className="chat-list" hidden={Boolean(listSearch.trim())}>
+            {!showLocked && !showArchived && requestCount > 0 && (
+              <button type="button" className="archived-row" onClick={() => setShowRequests(true)}>
+                👋 Chat requests
+                {newRequests > 0 && <span className="badge">{newRequests}</span>}
+              </button>
+            )}
             {showLocked ? (
               <button type="button" className="archived-row back" onClick={() => setShowLocked(false)}>
                 ← 🔒 Locked chats ({lockedChats.length})
@@ -2377,7 +2441,8 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             members={members}
             me={me}
             online={online}
-            allUsers={users}
+            people={users}
+            contacts={contactsApi}
             onClose={() => setShowInfo(false)}
             onLeave={leaveGroup}
             onToggleMute={() => updateSettings(active, { muted: !active.muted })}
@@ -2559,7 +2624,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
           />
         )}
         {showCreateGroup && (
-          <CreateGroupModal users={users} onClose={() => setShowCreateGroup(false)} onCreated={onGroupCreated} />
+          <CreateGroupModal users={contacts} onClose={() => setShowCreateGroup(false)} onCreated={onGroupCreated} />
         )}
       </div>
     </>

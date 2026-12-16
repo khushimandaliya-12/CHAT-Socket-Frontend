@@ -76,7 +76,7 @@ function ProfileModal({ profile, onClose, onSaved }) {
           <input value={profile?.name || ''} disabled />
         </label>
         <label className="field">
-          <span>Username (you log in with this)</span>
+          <span>Username (for login, and for friends to find you)</span>
           <input value={profile?.username || ''} disabled />
         </label>
         <label className="field">
