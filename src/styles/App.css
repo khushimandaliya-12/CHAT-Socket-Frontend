@@ -179,8 +179,8 @@ button { cursor: pointer; border: none; }
 /* ---------- Sidebar: filter (All / Unread / Read / Groups) ---------- */
 .sidebar { display: flex; flex-direction: column; overflow: hidden; }
 .chat-list { flex: 1; overflow-y: auto; }
-.sidebar-actions { display: flex; align-items: center; gap: 4px; }
-.sidebar-actions .new-group-btn { padding: 5px 10px; border: 1px solid var(--brand); border-radius: 16px; font-size: 13px; font-weight: 600; }
+.sidebar-actions { display: flex; align-items: center; flex-shrink: 0; gap: 2px; }
+.sidebar-actions .new-group-btn { padding: 5px 10px; border: 1px solid var(--brand); border-radius: 16px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .sidebar-actions .new-group-btn:hover { background: var(--brand-soft); }
 .chat-filters { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--surface-2); overflow-x: auto; }
 .chat-filters button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; background: var(--surface-2); color: var(--text-2); border-radius: 16px; font-size: 13px; white-space: nowrap; transition: background .15s, color .15s; }
@@ -323,7 +323,7 @@ button { cursor: pointer; border: none; }
 .avatar.xl { width: 120px; height: 120px; font-size: 44px; }
 .avatar.clickable { cursor: pointer; }
 .sidebar { position: relative; }
-.me-btn { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; background: none !important; color: var(--text) !important; border-radius: 20px; }
+.me-btn { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 6px 4px 4px; background: none !important; color: var(--text) !important; border-radius: 20px; }
 .me-btn:hover { background: var(--hover-2) !important; }
 .icon-only { width: 32px; height: 32px; border-radius: 50%; font-size: 18px; color: var(--text-2) !important; }
 .icon-only:hover { background: var(--hover-2) !important; }
@@ -550,9 +550,9 @@ button { transition: background .18s, color .18s, transform .18s, box-shadow .18
 body.dark .sidebar { background: var(--side-bg); }
 body .sidebar { width: 340px; min-width: 280px; flex-shrink: 0; background: var(--side-bg); color: var(--side-text); border-right: none; }
 body .sidebar .chat-list, body .sidebar .side-overlay { background: var(--side-bg); }
-body .sidebar .sidebar-head { height: 64px; background: var(--side-bg); border-bottom: 1px solid var(--side-border); }
+body .sidebar .sidebar-head { gap: 6px; height: 64px; padding: 0 12px; background: var(--side-bg); border-bottom: 1px solid var(--side-border); }
 body .sidebar .me-btn { color: var(--side-text) !important; }
-body .sidebar .me-btn b { font-weight: 800; }
+body .sidebar .me-btn b { overflow: hidden; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 body .sidebar .me-btn:hover, body .sidebar .icon-only:hover { background: var(--side-3) !important; }
 body .sidebar .icon-only { color: var(--side-muted) !important; }
 body .sidebar .icon-only:hover { color: var(--side-text) !important; transform: rotate(90deg); }
@@ -1567,7 +1567,7 @@ body.dark .chat.wall-sand, body.dark .wall-option.wall-sand { --chat-bg: #201c12
 
 /* ---------- 😊 Status ---------- */
 .me-wrap { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
-.my-status { max-width: 150px; margin: -2px 0 0 44px; padding: 1px 8px; overflow: hidden; border-radius: 999px; background: none; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.my-status { max-width: calc(100% - 34px); margin: -6px 0 0 34px; padding: 1px 8px; overflow: hidden; border-radius: 999px; background: none; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .my-status:hover { background: var(--hover); color: var(--brand); }
 .list-status { margin-left: 6px; font-size: 13px; }
 .head-status { color: var(--muted); }

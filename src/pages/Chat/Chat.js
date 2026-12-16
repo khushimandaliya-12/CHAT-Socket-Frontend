@@ -753,23 +753,25 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   };
   const openFromNotificationRef = useRef(openFromNotification);
   openFromNotificationRef.current = openFromNotification;
-  useEffect(
-    () =>
-      onNotificationAction({
-        onClick: (data) => openFromNotificationRef.current(data),
-        onReply: ({ chat, text }) => {
-          const isGroupChat = chat.type === 'group';
-          const target = isGroupChat ? { group_id: chat.id } : { receiver_id: chat.id };
-          socket.emit(isGroupChat ? 'group_message' : 'private_message', { ...target, text }, (res) => {
-            if (res?.error) return setFileError(res.error);
-            setUnread((old) => ({ ...old, [chatKey(chat.type, chat.id)]: 0 }));
-            if (isGroupChat) socket.emit('mark_group_read', { group_id: chat.id });
-            else socket.emit('mark_seen', { other_id: chat.id });
-          });
-        },
-      }),
-    [],
-  );
+  useEffect(() => {
+    const markRead = (chat) => {
+      setUnread((old) => ({ ...old, [chatKey(chat.type, chat.id)]: 0 }));
+      if (chat.type === 'group') socket.emit('mark_group_read', { group_id: chat.id });
+      else socket.emit('mark_seen', { other_id: chat.id });
+    };
+    return onNotificationAction({
+      onClick: (data) => openFromNotificationRef.current(data),
+      onRead: ({ chat }) => markRead(chat),
+      onReply: ({ chat, text }) => {
+        const isGroupChat = chat.type === 'group';
+        const target = isGroupChat ? { group_id: chat.id } : { receiver_id: chat.id };
+        socket.emit(isGroupChat ? 'group_message' : 'private_message', { ...target, text }, (res) => {
+          if (res?.error) return setFileError(res.error);
+          markRead(chat);
+        });
+      },
+    });
+  }, []);
 
   // App bandh hati ne tap thi khuli: chats ni yaadi aave etle e chat kholo
   useEffect(() => {

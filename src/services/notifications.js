@@ -74,12 +74,14 @@ export async function closeNotifications(tag) {
   (await reg?.getNotifications({ tag }))?.forEach((n) => n.close());
 }
 
-// sw.js no sandesh: popup par tap -> onClick({ chat, messageId, page }), popup ma lakhelo javab -> onReply({ chat, text })
-export function onNotificationAction({ onClick, onReply }) {
+// sw.js no sandesh: popup par tap -> onClick({ chat, messageId, page }), popup ma lakhelo javab -> onReply({ chat, text }),
+// "Mark as read" -> onRead({ chat })
+export function onNotificationAction({ onClick, onReply, onRead }) {
   if (!supported) return () => {};
   const listener = (e) => {
     if (e.data?.type === 'notification-click') onClick(e.data.data);
     if (e.data?.type === 'notification-reply') onReply(e.data.data);
+    if (e.data?.type === 'notification-read') onRead(e.data.data);
   };
   navigator.serviceWorker.addEventListener('message', listener);
   return () => navigator.serviceWorker.removeEventListener('message', listener);

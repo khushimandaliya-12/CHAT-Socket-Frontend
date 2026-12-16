@@ -66,13 +66,17 @@ async function iconFor(person) {
   }
 }
 
-// Popup ma j lakhvani jagya (Chrome: Android, Windows). Biju browser aa avgane che.
-const REPLY_ACTIONS = [{ action: 'reply', type: 'text', title: 'Reply', placeholder: 'Type a message' }];
+// Popup na button (Chrome: Android, Windows). Reply ma popup ma j lakhay. Biju browser aa avgane che.
+// Chrome vadhu ma vadhu 2 button batave che, etle "Mute" app ma j.
+const CHAT_ACTIONS = [
+  { action: 'reply', type: 'text', title: 'Reply', placeholder: 'Type a message' },
+  { action: 'read', title: 'Mark as read' },
+];
 
 // Badha popup ahi thi j: server nu push ane page pote mokle e banne
 async function popup({ title, person, canReply, ...options }) {
   await self.registration.showNotification(title, {
-    actions: canReply ? REPLY_ACTIONS : [],
+    actions: canReply ? CHAT_ACTIONS : [],
     badge: '/icons/badge-96.png',
     icon: await iconFor(person),
     ...options,
@@ -119,16 +123,16 @@ async function openApp(data) {
   return self.clients.openWindow(target ? `/?open=${target}` : '/');
 }
 
-// Popup ma lakhelo javab mokalo. reply = server ni chitthi (backend/utils/pushTickets.js).
+// Server ne kaho. ticket = server ni chitthi (backend/utils/pushTickets.js), login token ni jagya e.
+const post = (path, body) =>
+  fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+// Popup ma lakhelo javab mokalo
 async function sendReply(notification, text) {
   const { title, data } = notification;
   let error = 'Check your internet connection';
   try {
-    const res = await fetch('/push/reply', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ticket: data.reply, text }),
-    });
+    const res = await post('/push/reply', { ticket: data.reply, text });
     const result = await res.json();
     if (result.ok) return;
     error = result.error || error;
@@ -145,12 +149,20 @@ async function replyFromPage(data, text) {
   else await openApp(data);
 }
 
+// "Mark as read": app kholya vagar chat vanchelu. Net na hoy to kai nahi, app ma unread j rahe.
+async function markRead({ chat, reply }) {
+  if (reply) return post('/push/read', { ticket: reply }).catch(() => {});
+  const [page] = await openPages(); // page e pote popup batavyo hato -> page j kare
+  return page?.postMessage({ type: 'notification-read', data: { chat } });
+}
+
 self.addEventListener('notificationclick', (event) => {
   const { notification, action } = event;
   const data = notification.data || {};
   const text = action === 'reply' ? event.reply?.trim() : '';
   notification.close();
-  if (!text) event.waitUntil(openApp(data));
+  if (action === 'read') event.waitUntil(markRead(data));
+  else if (!text) event.waitUntil(openApp(data));
   else if (data.reply) event.waitUntil(sendReply(notification, text));
   else event.waitUntil(replyFromPage(data, text));
 });
