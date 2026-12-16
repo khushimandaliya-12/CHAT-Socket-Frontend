@@ -7,7 +7,7 @@ const when = (t) =>
   t ? new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 
 // Message info: private ma Sent / Delivered / Seen samay, group ma kone kyare vanchyo
-function MessageInfoModal({ message, onClose }) {
+function MessageInfoModal({ message, nameOf, onClose }) {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState('');
 
@@ -60,8 +60,8 @@ function MessageInfoModal({ message, onClose }) {
             {info.read.length === 0 && <p className="hint">No one has read it yet</p>}
             {info.read.map((m) => (
               <div key={m.id} className="member-row">
-                <Avatar name={m.name} url={m.avatar_url} size="sm" />
-                <span className="member-name">{m.name}</span>
+                <Avatar name={nameOf(m.id, m.name)} url={m.avatar_url} size="sm" />
+                <span className="member-name">{nameOf(m.id, m.name)}</span>
                 <small className="info-time">{when(m.read_at)}</small>
               </div>
             ))}
@@ -70,8 +70,8 @@ function MessageInfoModal({ message, onClose }) {
                 <h4 className="panel-title muted">Not read yet ({info.unread.length})</h4>
                 {info.unread.map((m) => (
                   <div key={m.id} className="member-row">
-                    <Avatar name={m.name} url={m.avatar_url} size="sm" />
-                    <span className="member-name">{m.name}</span>
+                    <Avatar name={nameOf(m.id, m.name)} url={m.avatar_url} size="sm" />
+                    <span className="member-name">{nameOf(m.id, m.name)}</span>
                   </div>
                 ))}
               </>

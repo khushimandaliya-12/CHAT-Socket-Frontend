@@ -35,7 +35,7 @@ const when = (t) => {
 // Call history: kone / kyare / ketli var / upadyo ke missed.
 // Dar line par: fari call (📞 / 🎥) ane 🗑️ delete. Upar "Clear all".
 // Delete fakt MARI history mathi thay, samne vala ni history ma rahe.
-function CallHistoryPanel({ onClose, onCallUser, onCallGroup, busy }) {
+function CallHistoryPanel({ nameOf, onClose, onCallUser, onCallGroup, busy }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all'); // all | missed
@@ -107,13 +107,14 @@ function CallHistoryPanel({ onClose, onCallUser, onCallGroup, busy }) {
         )}
         {shown.map((c) => {
           const who = c.group || c.peer;
+          const name = c.group ? c.group.name : c.peer && nameOf(c.peer.id, c.peer.name);
           const s = STATUS[c.status] || STATUS.completed;
           const arrow = c.direction === 'out' ? '↗' : '↙';
           return (
             <div key={c.id} className={'call-row' + (s.missed ? ' missed' : '')}>
-              <Avatar name={who?.name || 'Deleted'} url={who?.avatar_url} group={Boolean(c.group)} />
+              <Avatar name={name || 'Deleted'} url={who?.avatar_url} group={Boolean(c.group)} />
               <div className="call-row-info">
-                <b>{who?.name || 'Deleted user'}</b>
+                <b>{name || 'Deleted user'}</b>
                 <small>
                   <span className={'call-arrow ' + c.direction}>{arrow}</span>
                   {c.type === 'video' ? '🎥' : '📞'} {c.group ? 'Group · ' : ''}

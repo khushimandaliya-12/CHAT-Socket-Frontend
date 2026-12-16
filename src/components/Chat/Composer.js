@@ -22,7 +22,7 @@ function Composer({
   banner, // box ni upar patti (reply / edit), na hoy to null
   editing, // message edit thay che? (to file/mic buttons nahi)
   onEscape, // Esc dabave tyare (reply/edit radd)
-  mentionUsers, // group ma: [{ id, name }] -> "@" lakho etle list
+  mentionUsers, // group ma: [{ id, name, label }] -> "@" lakho etle list. label = me rakhelu naam; message ma asal name j jay
   disabled, // block hoy tyare (lakhi na shakay)
   onSendMedia, // GIF / sticker pasand karyu: ({ kind, url, w, h }) => void
   onSchedule, // ⏰ lakhelo text pachhi mokalo (popup khole)
@@ -43,7 +43,7 @@ function Composer({
   const [mentionIndex, setMentionIndex] = useState(0);
   const mentionList =
     mention !== null && mentionUsers?.length
-      ? mentionUsers.filter((u) => u.name.toLowerCase().startsWith(mention.toLowerCase())).slice(0, 6)
+      ? mentionUsers.filter((u) => [u.name, u.label].some((n) => n.toLowerCase().startsWith(mention.toLowerCase()))).slice(0, 6)
       : [];
 
   // Text badlay tyare: cursor pehla "@..." che? to mention list kholo
@@ -148,8 +148,8 @@ function Composer({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pickMention(u)}
             >
-              <span className="avatar sm">{u.name[0].toUpperCase()}</span>
-              {u.name}
+              <span className="avatar sm">{u.label[0].toUpperCase()}</span>
+              {u.label} {u.label !== u.name && <small className="user-handle">@{u.name}</small>}
             </button>
           ))}
         </div>

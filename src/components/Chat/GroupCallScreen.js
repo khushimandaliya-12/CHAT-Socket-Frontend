@@ -34,7 +34,7 @@ function Tile({ name, avatarUrl, stream, status, video, mine, mirror, lead, mute
 }
 
 // Group call ni aakhi screen
-function GroupCallScreen({ g, me, users }) {
+function GroupCallScreen({ g, me, users, nameOf }) {
   const { gcall, peers, localStream, muted, cameraOff } = g;
   const [seconds, setSeconds] = useState(0);
   const [mini, setMini] = useState(false);
@@ -69,7 +69,7 @@ function GroupCallScreen({ g, me, users }) {
           </div>
           <h2>{gcall.groupName}</h2>
           <p>
-            {gcall.callerName} started a group {isVideo ? 'video' : 'voice'} call
+            {nameOf(gcall.callerId, gcall.callerName)} started a group {isVideo ? 'video' : 'voice'} call
           </p>
         </div>
         <div className="call-controls">
@@ -112,7 +112,7 @@ function GroupCallScreen({ g, me, users }) {
       <div className={`gc-grid n${Math.min(count, 6)}`}>
         <Tile name={me.name} avatarUrl={avatarOf(me.id)} stream={localStream} video={isVideo} mine mirror={g.camera.facing === 'user'} lead={!leadId} muted={muted} cameraOff={cameraOff} />
         {others.map(([id, p]) => (
-          <Tile key={id} name={p.name} avatarUrl={avatarOf(id)} stream={p.stream} status={p.status} video={isVideo} lead={id === leadId} />
+          <Tile key={id} name={nameOf(Number(id), p.name)} avatarUrl={avatarOf(id)} stream={p.stream} status={p.status} video={isVideo} lead={id === leadId} />
         ))}
       </div>
 

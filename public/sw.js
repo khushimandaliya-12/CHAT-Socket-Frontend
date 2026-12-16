@@ -66,9 +66,17 @@ async function iconFor(person) {
   }
 }
 
+// Popup ma j lakhvani jagya (Chrome: Android, Windows). Biju browser aa avgane che.
+const REPLY_ACTIONS = [{ action: 'reply', type: 'text', title: 'Reply', placeholder: 'Type a message' }];
+
 // Badha popup ahi thi j: server nu push ane page pote mokle e banne
-async function popup({ title, person, ...options }) {
-  await self.registration.showNotification(title, { badge: '/icons/badge-96.png', icon: await iconFor(person), ...options });
+async function popup({ title, person, canReply, ...options }) {
+  await self.registration.showNotification(title, {
+    actions: canReply ? REPLY_ACTIONS : [],
+    badge: '/icons/badge-96.png',
+    icon: await iconFor(person),
+    ...options,
+  });
 }
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'show-notification') event.waitUntil(popup(event.data.note));
@@ -76,7 +84,7 @@ self.addEventListener('message', (event) => {
 
 const openPages = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
 
-// Server thi aavyu: { title, body, tag, chat, person, call } (backend/utils/push.js)
+// Server thi aavyu: { title, body, tag, chat, person, call, reply } (backend/utils/push.js)
 async function showPush(note) {
   const pages = await openPages();
   if (!mustShow && pages.some((p) => p.visibilityState === 'visible')) return; // app same j che, page pote batave che
@@ -91,7 +99,8 @@ async function showPush(note) {
     renotify: true,
     requireInteraction: Boolean(note.call),
     ...(!silent && { vibrate: note.call ? [400, 200, 400, 200, 400, 200, 400] : [200] }),
-    data: { chat: note.chat },
+    canReply: Boolean(note.reply),
+    data: { chat: note.chat, reply: note.reply },
   });
 }
 self.addEventListener('push', (event) => {
@@ -108,7 +117,39 @@ async function openApp(data) {
   const { chat } = data;
   return self.clients.openWindow(chat ? `/?chat=${chat.type}-${chat.id}` : '/');
 }
+
+// Popup ma lakhelo javab mokalo. reply = server ni chitthi (backend/utils/pushTickets.js).
+async function sendReply(notification, text) {
+  const { title, data } = notification;
+  let error = 'Check your internet connection';
+  try {
+    const res = await fetch('/push/reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket: data.reply, text }),
+    });
+    const result = await res.json();
+    if (result.ok) return;
+    error = result.error || error;
+  } catch {
+    // net nathi -> niche "not sent"
+  }
+  await popup({ title: `Reply to ${title} was not sent`, body: `${error}. "${text}"`, tag: notification.tag, canReply: true, data });
+}
+
+// App khuli hati ne page e pote popup batavyo hato (chitthi nathi) -> page j mokle
+async function replyFromPage(data, text) {
+  const [page] = await openPages();
+  if (page) page.postMessage({ type: 'notification-reply', data: { chat: data.chat, text } });
+  else await openApp(data);
+}
+
 self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  event.waitUntil(openApp(event.notification.data || {}));
+  const { notification, action } = event;
+  const data = notification.data || {};
+  const text = action === 'reply' ? event.reply?.trim() : '';
+  notification.close();
+  if (!text) event.waitUntil(openApp(data));
+  else if (data.reply) event.waitUntil(sendReply(notification, text));
+  else event.waitUntil(replyFromPage(data, text));
 });

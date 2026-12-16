@@ -4,7 +4,7 @@ import { StarIcon } from './Icons';
 import { shortText } from './MessageItem';
 
 // Badha starred (save karela) message. Click -> e chat khule ane message par jaay.
-function StarredPanel({ me, onOpen, onClose }) {
+function StarredPanel({ me, nameOf, onOpen, onClose }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
 
@@ -35,9 +35,9 @@ function StarredPanel({ me, onOpen, onClose }) {
         {list?.map((m) => (
           <button key={m.id} type="button" className="starred-row" onClick={() => onOpen(m)}>
             <span className="starred-top">
-              <b>{m.sender_id === me.id ? 'You' : m.sender_name}</b>
+              <b>{m.sender_id === me.id ? 'You' : nameOf(m.sender_id, m.sender_name)}</b>
               <span>
-                {m.chat.type === 'group' ? `@ ${m.chat.name}` : m.sender_id === me.id ? `→ ${m.chat.name}` : ''}
+                {m.chat.type === 'group' ? `@ ${m.chat.name}` : m.sender_id === me.id ? `→ ${nameOf(m.chat.id, m.chat.name)}` : ''}
               </span>
               <small>{when(m.created_at)}</small>
             </span>

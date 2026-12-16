@@ -20,6 +20,7 @@ function GroupInfoPanel({
   onClearChat,
   onDisappearing,
   onSounds,
+  nameOf,
   onError,
 }) {
   const [editingName, setEditingName] = useState(false);
@@ -48,7 +49,7 @@ function GroupInfoPanel({
 
   const removeMember = (m) => {
     setMemberMenu(null);
-    if (window.confirm(`Remove ${m.name} from the group?`)) {
+    if (window.confirm(`Remove ${nameOf(m.id, m.name)} from the group?`)) {
       call(() => apiFetch(`/groups/${group.id}/members/${m.id}`, { method: 'DELETE' }));
     }
   };
@@ -156,9 +157,9 @@ function GroupInfoPanel({
           )}
           {members.map((m) => (
             <div key={m.id} className="member-row">
-              <Avatar name={m.name} url={m.avatar_url} size="sm" online={online.has(m.id)} />
+              <Avatar name={nameOf(m.id, m.name)} url={m.avatar_url} size="sm" online={online.has(m.id)} />
               <span className="member-name">
-                {m.id === me.id ? 'You' : m.name} <small className="user-handle">@{m.username}</small>
+                {m.id === me.id ? 'You' : nameOf(m.id, m.name)} <small className="user-handle">@{m.username}</small>
               </span>
               {m.role === 'admin' && <span className="role-badge">Admin</span>}
               {isAdmin && m.id !== me.id && (

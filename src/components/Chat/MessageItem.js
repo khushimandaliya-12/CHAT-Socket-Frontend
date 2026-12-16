@@ -52,7 +52,7 @@ function MessageItem({
   nameColor,
   ticks,
   highlighted,
-  nameOf, // (userId) => naam
+  nameOf, // (userId, server nu naam) => me rakhelu naam, nahi to asal
   onOpenImage,
   onJumpTo, // reply quote par click -> asli message sudhi jao
   onReply,
@@ -150,7 +150,7 @@ function MessageItem({
       <div className={'bubble ' + (mine ? 'mine' : 'theirs') + (deleted ? ' deleted' : '') + (emojiOnly ? ' emoji-only' : '') + (mediaOnly ? ' media-only media-' + m.media.kind : '')}>
         {showName && (
           <div className="sender-name" style={{ color: nameColor }}>
-            {m.sender_name || nameOf(m.sender_id)}
+            {nameOf(m.sender_id, m.sender_name)}
           </div>
         )}
 
@@ -164,7 +164,7 @@ function MessageItem({
             {m.auto_reply && <div className="forwarded-label">🤖 Auto-reply</div>}
             {m.reply_to && (
               <button type="button" className="reply-quote" onClick={() => onJumpTo(m.reply_to.id)}>
-                <b>{m.reply_to.sender_id === me.id ? 'You' : m.reply_to.sender_name}</b>
+                <b>{m.reply_to.sender_id === me.id ? 'You' : nameOf(m.reply_to.sender_id, m.reply_to.sender_name)}</b>
                 <span>{shortText(m.reply_to)}</span>
               </button>
             )}

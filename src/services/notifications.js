@@ -50,7 +50,7 @@ export async function disablePush() {
   await Promise.allSettled([sub.unsubscribe(), apiFetch('/push/unsubscribe', { method: 'POST', body: { endpoint } })]);
 }
 
-// note = { title, body, tag, person: { name, photo }, data: { chat: { type, id }, messageId? } }
+// note = { title, body, tag, person: { name, photo }, canReply, data: { chat: { type, id }, messageId? } }
 //   alsoPushed = server pan aa j mokle che, etle page chhupu hoy to ahi na batavo (be vaar na aave)
 //   hasSound = app pote sound vagade che -> system nu sound nahi (be vaar na vage)
 export async function showNotification({ alsoPushed = false, hasSound = false, ...note }) {
@@ -74,10 +74,13 @@ export async function closeNotifications(tag) {
   (await reg?.getNotifications({ tag }))?.forEach((n) => n.close());
 }
 
-// Popup par tap (app khuli hati): fn({ chat, messageId })
-export function onNotificationClick(fn) {
+// sw.js no sandesh: popup par tap -> onClick({ chat, messageId }), popup ma lakhelo javab -> onReply({ chat, text })
+export function onNotificationAction({ onClick, onReply }) {
   if (!supported) return () => {};
-  const listener = (e) => e.data?.type === 'notification-click' && fn(e.data.data);
+  const listener = (e) => {
+    if (e.data?.type === 'notification-click') onClick(e.data.data);
+    if (e.data?.type === 'notification-reply') onReply(e.data.data);
+  };
   navigator.serviceWorker.addEventListener('message', listener);
   return () => navigator.serviceWorker.removeEventListener('message', listener);
 }

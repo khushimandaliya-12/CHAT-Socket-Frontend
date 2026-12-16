@@ -67,7 +67,7 @@ function ChatMenu({
       </button>
       {open && (
         <span className="msg-menu side-menu chat-menu" role="menu">
-          {item(isGroup ? '👥 Group info' : '👤 Contact info', onInfo)}
+          {item(isGroup ? '👥 Group info' : '👤 Contact info and name', onInfo)}
           {item('🔍 Search', onSearch)}
           {item('📁 Media, links and docs', onMedia)}
           {item('☑️ Select messages', onSelect)}

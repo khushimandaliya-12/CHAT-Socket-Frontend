@@ -50,10 +50,11 @@ import {
   closeNotifications,
   enablePush,
   notificationPermission,
-  onNotificationClick,
+  onNotificationAction,
   showNotification,
   takeLinkedChat,
 } from '../../services/notifications';
+import { withNickname } from '../../utils/contacts';
 import { chosenSound, playSound } from '../../utils/tones';
 import SoundModal from '../../components/Chat/SoundModal';
 import useBackClose from '../../hooks/useBackClose';
@@ -213,6 +214,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   usersRef.current = users;
   const groupsRef = useRef([]);
   groupsRef.current = groups;
+  // Koi nu naam: me rakhelu (nickname) -> server nu -> khula group na member
+  const nameOf = (id, fallback) =>
+    usersRef.current.find((u) => u.id === id)?.name || fallback || members.find((m) => m.id === id)?.name || 'Someone';
   soundForRef.current = (field, { type, id }) => {
     const chat = (type === 'group' ? groups : users).find((c) => c.id === id);
     return chosenSound(field, chat?.locked ? null : chat, profile);
@@ -251,7 +255,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const loadUsers = () =>
     apiFetch('/users')
       .then((list) => {
-        const others = list.filter((u) => u.id !== me.id); // potane list ma na batavo
+        const others = list.filter((u) => u.id !== me.id).map(withNickname); // potane list ma na batavo
         setUsers(others);
         mergeUnread(others, 'user');
       })
@@ -460,14 +464,15 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
           return;
         }
         const title = inGroup
-          ? `${msg.sender_name} ${mentionsMe ? 'mentioned you' : ''} @ ${chat?.name || 'Group'}`.replace('  ', ' ')
+          ? `${nameOf(msg.sender_id, msg.sender_name)} ${mentionsMe ? 'mentioned you' : ''} @ ${chat?.name || 'Group'}`.replace('  ', ' ')
           : chat?.name || 'New message';
         showNotification({
           title,
           body:
             msg.text || (mediaKindOf(msg) ? mediaLabel(mediaKindOf(msg)) : msg.file_name ? `📎 ${msg.file_name}` : ''),
           tag: inGroup ? `chat_group_${msg.group_id}` : `chat_user_${msg.sender_id}`, // ek j chat no ek j popup
-          person: personOf(msg.sender_id, msg.sender_name),
+          person: personOf(msg.sender_id, nameOf(msg.sender_id, msg.sender_name)),
+          canReply: true,
           data: { chat: inGroup ? { type: 'group', id: msg.group_id } : { type: 'user', id: msg.sender_id } },
           alsoPushed: true,
           hasSound: true,
@@ -475,6 +480,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       }
     };
     socket.on('receive_message', onReceive);
+    // Notification mathi javab aapyo -> e chat vanchai gai
+    const onChatRead = ({ type, id }) => setUnread((old) => ({ ...old, [chatKey(type, id)]: 0 }));
+    socket.on('chat_read', onChatRead);
 
     // Message badlayo (reaction / edit / badha mate delete): fakt aavela field badlo
     const onUpdated = ({ id, ...changes }) => {
@@ -518,10 +526,10 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         : usersRef.current.find((u) => u.id === r.user_id);
       if (found?.muted || found?.locked) return; // mute / lock kareli chat
       showNotification({
-        title: inGroup ? `${r.user_name} @ ${found?.name || 'Group'}` : r.user_name,
+        title: inGroup ? `${nameOf(r.user_id, r.user_name)} @ ${found?.name || 'Group'}` : nameOf(r.user_id, r.user_name),
         body: `${r.emoji} reacted to: "${shortText(r)}"`,
         tag: `react_${r.message_id}`, // ek j message par fari react kare to e j popup update thay
-        person: personOf(r.user_id, r.user_name),
+        person: personOf(r.user_id, nameOf(r.user_id, r.user_name)),
         data: { chat: inGroup ? { type: 'group', id: r.group_id } : { type: 'user', id: r.user_id } },
         alsoPushed: true,
       });
@@ -634,6 +642,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       socket.off('disappearing_changed', onDisappearingChanged);
       socket.off('messages_expired', onExpired);
       socket.off('scheduled_changed', onScheduledChanged);
+      socket.off('chat_read', onChatRead);
       socket.off('poll_updated', onPollUpdated);
       socket.off('checklist_updated', onChecklistUpdated);
       socket.off('reminder', onReminder);
@@ -696,7 +705,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const wishBirthday = (u) => {
     setBirthdayToast(null);
     openChat({ ...u, type: 'user', key: chatKey('user', u.id) });
-    setTimeout(() => setText(`Happy birthday ${u.name}! 🎂🎉`), 0);
+    setTimeout(() => setText(`Happy birthday ${u.real_name}! 🎂🎉`), 0);
   };
 
   // Starred mathi chat kholi hoy to message aavya pachhi e message par jao
@@ -730,7 +739,23 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   };
   const openFromNotificationRef = useRef(openFromNotification);
   openFromNotificationRef.current = openFromNotification;
-  useEffect(() => onNotificationClick((data) => openFromNotificationRef.current(data)), []);
+  useEffect(
+    () =>
+      onNotificationAction({
+        onClick: (data) => openFromNotificationRef.current(data),
+        onReply: ({ chat, text }) => {
+          const isGroupChat = chat.type === 'group';
+          const target = isGroupChat ? { group_id: chat.id } : { receiver_id: chat.id };
+          socket.emit(isGroupChat ? 'group_message' : 'private_message', { ...target, text }, (res) => {
+            if (res?.error) return setFileError(res.error);
+            setUnread((old) => ({ ...old, [chatKey(chat.type, chat.id)]: 0 }));
+            if (isGroupChat) socket.emit('mark_group_read', { group_id: chat.id });
+            else socket.emit('mark_seen', { other_id: chat.id });
+          });
+        },
+      }),
+    [],
+  );
 
   // App bandh hati ne tap thi khuli: chats ni yaadi aave etle e chat kholo
   useEffect(() => {
@@ -1365,7 +1390,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const patchChat = (chat, changes) => {
     const apply = (list) => list.map((x) => (x.id === chat.id ? { ...x, ...changes } : x));
     if (chat.type === 'group') setGroups(apply);
-    else setUsers(apply);
+    else setUsers((list) => apply(list).map(withNickname));
   };
 
   const updateSettings = async (chat, changes) => {
@@ -1615,10 +1640,6 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     return `last seen ${day} at ${time(d)}`;
   };
 
-  // Group member nu naam id thi
-  const memberName = (id) =>
-    members.find((m) => m.id === id)?.name || usersRef.current.find((u) => u.id === id)?.name || 'Someone';
-
   // Group ma mara message ni tick: bija BADHA members e joyu hoy to blue ✓✓, nahi to ✓
   const groupTickStatus = (m) => {
     const others = members.filter((x) => x.id !== me.id);
@@ -1627,7 +1648,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   };
 
   // Group typing lakhan: "nir typing..." / "nir, tisha typing..."
-  const groupTypingText = (ids) => `${ids.map(memberName).join(', ')} typing...`;
+  const groupTypingText = (ids) => `${ids.map((id) => nameOf(id)).join(', ')} typing...`;
 
   // ---------- Sidebar ni list: users + groups, chhelli vaat vala upar ----------
   const chats = [
@@ -1666,7 +1687,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const pinnedMessages = messages
     .filter((m) => m.pinned_at && !m.deleted_at)
     .sort((a, b) => new Date(b.pinned_at) - new Date(a.pinned_at));
-  const mentionUsers = isGroup ? members.filter((m) => m.id !== me.id) : null;
+  const mentionUsers = isGroup
+    ? members.filter((m) => m.id !== me.id).map((m) => ({ ...m, label: nameOf(m.id, m.name) }))
+    : null;
   const mentionNames = isGroup ? members.map((m) => m.name) : null;
 
   // Sidebar na ek chat ni biji line (preview)
@@ -1683,7 +1706,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       const seen = c.others_min_read !== null && c.others_min_read >= m.id;
       ticks = <MessageTicks message={{ seen_at: seen ? m.created_at : null }} />;
     }
-    const who = c.type === 'group' && m && !mine ? `${m.sender_name}: ` : '';
+    const who = c.type === 'group' && m && !mine ? `${nameOf(m.sender_id, m.sender_name)}: ` : '';
     return (
       <small className="user-preview">
         {ticks}
@@ -1855,9 +1878,10 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
               </span>
             </div>
           </div>
-          {showStarred && <StarredPanel me={me} onOpen={openStarred} onClose={() => setShowStarred(false)} />}
+          {showStarred && <StarredPanel me={me} nameOf={nameOf} onOpen={openStarred} onClose={() => setShowStarred(false)} />}
           {showCalls && (
             <CallHistoryPanel
+              nameOf={nameOf}
               onClose={() => setShowCalls(false)}
               busy={inAnyCall}
               onCallUser={(user, type) => callApi.startCall(user, type)}
@@ -2024,7 +2048,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                     <small className="status typing">{isGroup ? groupTypingText(typersHere) : 'typing...'}</small>
                   ) : isGroup ? (
                     <small className="status">
-                      {members.map((m) => (m.id === me.id ? 'You' : m.name)).join(', ') || 'Group'}
+                      {members.map((m) => (m.id === me.id ? 'You' : nameOf(m.id, m.name))).join(', ') || 'Group'}
                     </small>
                   ) : active.blocked ? (
                     <small className="status">Blocked</small>
@@ -2209,7 +2233,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                         nameColor={nameColor(m.sender_id)}
                         ticks={<MessageTicks message={isGroup ? groupTickStatus(m) : m} />}
                         highlighted={highlightId === m.id}
-                        nameOf={memberName}
+                        nameOf={nameOf}
                         onOpenImage={openImage}
                         onJumpTo={jumpTo}
                         onReply={startReply}
@@ -2249,9 +2273,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                 <div
                   className="typing-row"
                   aria-live="polite"
-                  aria-label={isGroup ? groupTypingText(typersHere) : `${selected.name} typing`}
+                  aria-label={isGroup ? groupTypingText(typersHere) : `${active.name} typing`}
                 >
-                  <span className="typing-avatar">{initials(isGroup ? memberName(typersHere[0]) : selected.name)}</span>
+                  <span className="typing-avatar">{initials(isGroup ? nameOf(typersHere[0]) : active.name)}</span>
                   <span className="typing-dots">
                     <span />
                     <span />
@@ -2325,7 +2349,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                           <b>
                             {editing
                               ? '✏️ Edit message'
-                              : `↩ Replying to ${replyTo.sender_id === me.id ? 'yourself' : replyTo.sender_name || memberName(replyTo.sender_id)}`}
+                              : `↩ Replying to ${replyTo.sender_id === me.id ? 'yourself' : nameOf(replyTo.sender_id, replyTo.sender_name)}`}
                           </b>
                           <span>{shortText(editing || replyTo)}</span>
                         </div>
@@ -2348,6 +2372,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         )}
         {isGroup && showInfo && (
           <GroupInfoPanel
+            nameOf={nameOf}
             group={active}
             members={members}
             me={me}
@@ -2365,6 +2390,8 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         )}
         {selected && !isGroup && showInfo && (
           <UserInfoPanel
+            key={active.key}
+            onRename={(nickname) => updateSettings(active, { nickname })}
             user={active}
             online={online.has(active.id)}
             lastSeen={lastSeenText(active.last_seen)}
@@ -2378,7 +2405,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
           />
         )}
         {/* Call ni screen (aavto / jato / chalu) + nano sandesh */}
-        <GroupCallScreen g={groupCallApi} me={me} users={users} />
+        <GroupCallScreen g={groupCallApi} me={me} users={users} nameOf={nameOf} />
         <CallScreen c={callApi} peer={callApi.call ? users.find((u) => u.id === callApi.call.peerId) : null} />
         {callNotice && <div className="call-notice">📞 {callNotice}</div>}
         {soundsFor === 'app' && <SoundModal app={profile} onChange={updateAppSounds} onClose={() => setSoundsFor(null)} />}
@@ -2500,7 +2527,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             </button>
           </div>
         )}
-        {infoMsg && <MessageInfoModal message={infoMsg} onClose={() => setInfoMsg(null)} />}
+        {infoMsg && <MessageInfoModal message={infoMsg} nameOf={nameOf} onClose={() => setInfoMsg(null)} />}
         {showProfile && (
           <ProfileModal profile={profile || me} onClose={() => setShowProfile(false)} onSaved={setProfile} />
         )}

@@ -10,7 +10,7 @@ import useCameraSwitch from './useCameraSwitch';
 //  GROUP voice / video call - vadhu ma vadhu 6 loko
 //  Jodan (WebRTC) utils/callMesh.js ma che. Ahi: ring, join, leave, net pachhu aave tyare rejoin.
 //
-//  gcall = null athva { groupId, groupName, type, status, startedAt, callerName }
+//  gcall = null athva { groupId, groupName, type, status, startedAt, callerId, callerName }
 //     status: 'ringing' (mane aave che) | 'joining' (camera / server ni raah) | 'joined'
 //  peers = { userId: { name, stream, status } }
 //  activeCalls = { groupId: { type, participants: [{id, name}] } } - kaya group ma call chalu che (Join button)
@@ -168,9 +168,9 @@ export default function useGroupCall({ onError, busy, ringTone }) {
     const meshOf = (groupId) => (gcallRef.current?.groupId === groupId ? meshRef.current : null);
 
     // Group ma koi e call sharu karyo -> ring (hu free hou to)
-    const onRing = ({ group_id, group_name, type, name }) => {
+    const onRing = ({ group_id, group_name, type, from, name }) => {
       if (gcallRef.current || busyRef.current) return;
-      setCall({ groupId: group_id, groupName: group_name, type, status: 'ringing', callerName: name, startedAt: null });
+      setCall({ groupId: group_id, groupName: group_name, type, status: 'ringing', callerId: from, callerName: name, startedAt: null });
       startRing(() => ringToneRef.current({ type: 'group', id: group_id }, type));
       ringTimer.current = setTimeout(() => isRinging(group_id) && closeWith('Missed group call'), RING_TIMEOUT_MS);
     };
