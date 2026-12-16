@@ -1,6 +1,6 @@
 // ======================================================================
-//  Group call na jodan (WebRTC mesh): dar vyakti sathe ek alag RTCPeerConnection.
-//  React thi alag che: useGroupCall fakt "kon aavyu / kon gayu / sandesh aavyo" kahe che.
+//  Call na jodan (WebRTC): dar vyakti sathe ek alag RTCPeerConnection. 1-to-1 ma ek j vyakti hoy.
+//  React thi alag che: useCall / useGroupCall fakt "kon aavyu / kon gayu / sandesh aavyo" kahe che.
 //
 //  Navo aavnar "call" kare (offer mokle), juno "answer" aape.
 //  Dar prayatna no potano cid (number) hoy, jethi juna prayatna na moda sandesh bhel na kare.
@@ -91,7 +91,7 @@ export function createCallMesh({ iceServers, localStream, send, onChange }) {
       await pc.setLocalDescription(offer);
       if (m.pc === pc) send(id, { cid, type: 'offer', sdp: offer.sdp });
     } catch (err) {
-      if (m.pc === pc) console.error('Group call offer error:', err);
+      if (m.pc === pc) console.error('Call offer error:', err);
     }
   };
 
@@ -99,7 +99,10 @@ export function createCallMesh({ iceServers, localStream, send, onChange }) {
   const handleSignal = async (id, data) => {
     const m = members.get(id);
     if (!m) return;
-    if (data.type === 'offer') openPc(id, m, data.cid);
+    if (data.type === 'offer') {
+      m.isCaller = false; // have e call kare che, hu javab aapu
+      openPc(id, m, data.cid);
+    }
     if (!m.pc || m.cid !== data.cid) return; // juna prayatna no sandesh
     const pc = m.pc;
     try {
@@ -117,7 +120,7 @@ export function createCallMesh({ iceServers, localStream, send, onChange }) {
         else m.pending.push(data.candidate); // haju offer/answer nathi lagyu
       }
     } catch (err) {
-      if (m.pc === pc) console.error('Group call signal error:', err);
+      if (m.pc === pc) console.error('Call signal error:', err);
     }
   };
 

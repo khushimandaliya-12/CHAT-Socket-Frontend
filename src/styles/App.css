@@ -1118,6 +1118,7 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 .call-screen.video.active, .call-screen.video.connecting { background: #000; }
 .call-big { position: absolute; inset: 0; background: #000; }
 .call-big video, .call-small video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.call-screen .tap-sound { position: absolute; inset: auto auto 50% 50%; z-index: 3; width: max-content; padding: 8px 14px; border-radius: 999px; transform: translateX(-50%); background: rgba(0, 0, 0, .7); color: #fff; font-size: 13px; font-weight: 700; }
 .call-big video.mirror, .call-small video.mirror { transform: scaleX(-1); }
 .call-big video.off, .call-small video.off { visibility: hidden; }
 .call-big span, .call-small span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, .7); font-size: 13px; font-weight: 700; }
@@ -1197,6 +1198,52 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 .gc-avatar { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: radial-gradient(circle, rgba(var(--brand-rgb), .25), transparent 70%); }
 .gc-avatar .avatar.xl { width: 96px; height: 96px; font-size: 36px; }
 .gc-name { position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; font-weight: 800; }
+
+/* ---------- Call nani screen ma (chat vaapri shakay) ---------- */
+.call-resize { position: absolute; top: 18px; right: 18px; z-index: 4; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff; }
+.call-resize:hover { background: rgba(0, 0, 0, .65); }
+.call-resize svg { width: 20px; height: 20px; }
+.call-screen.ringing .call-resize { display: none; }
+
+.call-screen.mini {
+  inset: 76px 12px auto auto; justify-content: flex-end; gap: 0; width: 132px; height: 190px; padding: 0 0 8px; border-radius: 18px;
+  border: 2px solid rgba(255, 255, 255, .25); box-shadow: 0 12px 34px rgba(0, 0, 0, .5); cursor: grab; touch-action: none; user-select: none;
+  animation: pop-up .25s var(--ease-pop);
+}
+.call-screen.mini.dragging { cursor: grabbing; }
+.mini .call-small { display: none; }
+.mini .call-resize { top: 6px; right: 6px; width: 28px; height: 28px; }
+.mini .call-resize svg { width: 14px; height: 14px; }
+
+/* Naam + samay */
+.mini .call-info, .mini .gc-head { position: absolute; inset: 8px 40px auto 8px; z-index: 2; align-items: flex-start; gap: 0; margin: 0; padding: 0; background: none; text-align: left; }
+.mini .call-info h2, .mini .call-info p, .mini .gc-head b, .mini .gc-head small {
+  max-width: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; font-size: 11px; letter-spacing: 0; text-shadow: 0 1px 4px rgba(0, 0, 0, .9);
+}
+.mini .call-info h2, .mini .gc-head b { font-size: 13px; }
+.mini .call-avatar .avatar.xl, .mini .gc-avatar .avatar.xl { width: 56px; height: 56px; font-size: 22px; box-shadow: none; }
+.mini.video .call-info:not(.over-video) { inset: 0 8px 44px; align-items: center; justify-content: center; }
+
+/* Fakt "End" button */
+.call-screen.mini .call-controls { padding: 0; background: none; backdrop-filter: none; }
+.mini .call-btn:not(.decline), .mini .call-btn small { display: none; }
+.mini .call-btn svg { width: 16px; height: 16px; padding: 9px; }
+
+/* Group video: ek j jan dekhay (bija pachhal, emno awaaj chalu) */
+.mini .gc-grid { position: absolute; inset: 0; display: block; }
+.mini .gc-tile { position: absolute; inset: 0; border-radius: 0; outline: none; animation: none; }
+.mini .gc-tile.lead { z-index: 1; }
+.mini .gc-name { display: none; }
+
+/* Voice call: aadi patti */
+.call-screen.mini.audio { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; width: 230px; height: 58px; padding: 0 10px; border-radius: 999px; }
+.mini.audio .call-info, .mini.audio .gc-head { position: static; flex: 1; min-width: 0; }
+.mini.audio .call-info { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; }
+.mini.audio .call-avatar { grid-row: span 2; }
+.mini.audio .call-avatar .avatar.xl { width: 36px; height: 36px; font-size: 15px; }
+.mini.audio .ring, .mini.audio .gc-grid { display: none; }
+.mini.audio .call-resize { position: static; order: 1; flex-shrink: 0; background: rgba(255, 255, 255, .16); }
+.mini.audio .call-controls { order: 2; margin: 0; }
 
 /* Group chat head ma "Join (3)" */
 .join-call-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: #22c55e; color: #fff; font-size: 13px; font-weight: 800; box-shadow: 0 4px 14px rgba(34, 197, 94, .4); animation: join-pulse 1.6s ease-in-out infinite; }
@@ -1530,6 +1577,14 @@ body.dark .chat.wall-sand, body.dark .wall-option.wall-sand { --chat-bg: #201c12
 .announce-bar button { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, .2); color: #fff; font-size: 12px; }
 .announce-bar.preview { justify-content: flex-start; border-radius: 10px; text-align: left; }
 .chat-app.with-announce { height: calc(100vh - 38px); height: calc(100dvh - 38px); }
+
+/* ---------- iPhone: keyboard khulu hoy (hooks/useKeyboardView.js) ---------- */
+.keyboard-open .chat-app { position: fixed; top: var(--view-top); left: 0; right: 0; height: var(--view-height); }
+.keyboard-open .messages { overscroll-behavior: contain; } /* chhede pahonche to page na khase */
+/* 16px thi nana khana ma iPhone jate zoom kare che */
+@supports (-webkit-touch-callout: none) {
+  .chat-app input, .chat-app textarea { font-size: 16px !important; }
+}
 
 /* ---------- 🛡️ Admin panel ---------- */
 .admin-app { display: flex; height: 100vh; background: var(--bg); color: var(--text); }

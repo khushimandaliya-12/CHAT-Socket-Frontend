@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useBackClose from '../../hooks/useBackClose';
 import { timerLabel } from '../../utils/disappearing';
 
 // Chat header na jamni baju "⋮" menu: khuli chat par thata badha kaam ek jagya e.
@@ -21,6 +22,7 @@ function ChatMenu({
   onLeaveGroup,
 }) {
   const [open, setOpen] = useState(false);
+  useBackClose(open, () => setOpen(false));
   const wrapRef = useRef(null);
 
   useEffect(() => {

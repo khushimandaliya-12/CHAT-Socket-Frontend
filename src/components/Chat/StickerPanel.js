@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useBackClose from '../../hooks/useBackClose';
 import { apiFetch } from '../../services/api';
 import { fileUrl } from '../../utils/file';
 import { notoCode } from '../../utils/media';
@@ -20,6 +21,7 @@ function StickerPanel({ onSend }) {
   const [error, setError] = useState('');
   const [making, setMaking] = useState(null); // pasand karelo photo (File) -> sticker banavvanu popup
   const fileRef = useRef(null);
+  useBackClose(making, () => setMaking(null));
 
   useEffect(() => {
     apiFetch('/stickers')

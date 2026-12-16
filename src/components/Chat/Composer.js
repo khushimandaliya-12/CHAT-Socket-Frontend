@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useBackClose from '../../hooks/useBackClose';
 import { MAX_FILES } from '../../config';
 import { formatDuration } from '../../utils/file';
 import ComposerMenu from './ComposerMenu';
@@ -35,6 +36,7 @@ function Composer({
   onEffectChange, // (key | null) => void
 }) {
   const [showEmoji, setShowEmoji] = useState(false);
+  useBackClose(showEmoji, () => setShowEmoji(false));
   const chosenEffect = EFFECTS.find((e) => e.key === effect);
   // @mention: cursor pehla "@lakhan" hoy to e lakhan (null = list bandh)
   const [mention, setMention] = useState(null);

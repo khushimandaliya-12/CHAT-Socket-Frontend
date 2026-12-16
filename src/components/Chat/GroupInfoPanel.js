@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import useBackClose from '../../hooks/useBackClose';
 import { apiFetch, apiUpload } from '../../services/api';
 import Avatar from './Avatar';
 import MemberPickerModal from './MemberPickerModal';
@@ -23,6 +24,7 @@ function GroupInfoPanel({
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState(group.name);
   const [adding, setAdding] = useState(false);
+  useBackClose(adding, () => setAdding(false));
   const [memberMenu, setMemberMenu] = useState(null); // kaya member nu menu khulu che
   const fileRef = useRef(null);
   const isAdmin = members.find((m) => m.id === me.id)?.role === 'admin';

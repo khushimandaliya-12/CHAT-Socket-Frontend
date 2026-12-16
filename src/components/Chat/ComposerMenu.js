@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useBackClose from '../../hooks/useBackClose';
 import { EFFECTS } from '../../utils/effects';
 import {
   AttachIcon,
@@ -35,6 +36,7 @@ function ComposerMenu({
   const [view, setView] = useState(null); // null = bandh | 'main' | 'effects'
   const wrapRef = useRef(null);
   const open = view !== null;
+  useBackClose(open, () => setView(null));
 
   // Bahar click ke Esc thi bandh
   useEffect(() => {

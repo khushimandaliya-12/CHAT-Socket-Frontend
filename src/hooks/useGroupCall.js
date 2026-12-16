@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../services/socket';
 import { createCallMesh } from '../utils/callMesh';
 import { startRing, stopRing } from '../utils/ringtone';
+import { mediaFlags, saveCall, takeSavedCall } from '../utils/savedCall';
 import { getMedia, ICE_SERVERS } from './useCall';
 
 // ======================================================================
@@ -29,6 +30,7 @@ export default function useGroupCall({ onError, busy }) {
   const streamRef = useRef(null);
   const meshRef = useRef(null);
   const attempt = useRef(0); // dar join / cleanup par vadhe -> juna join no modo javab avgano
+  const resumed = useRef(null); // refresh pachhi je call pacho kholyo
   const ringTimer = useRef(null);
   const busyRef = useRef(busy);
   busyRef.current = busy; // 1-to-1 call chalu hoy to group ring na vagaado
@@ -99,23 +101,32 @@ export default function useGroupCall({ onError, busy }) {
     [closeWith, setCall],
   );
 
-  // ---------- Call sharu karo / chalu call ma join thao ----------
-  const joinCall = async (groupId, type, groupName) => {
-    if (busyRef.current || (gcallRef.current && gcallRef.current.status !== 'ringing')) return;
+  // Camera / mic kholo ane room ma jao. info = { groupId, groupName, type, startedAt }
+  const openCall = async (info, { rejoin = false, muted: mute = false, cameraOff: noCamera = false } = {}) => {
     silenceRing();
     // Screen turant badlo: be vaar dabavay nahi, ane Leave pan thai shake
-    setCall({ groupId, groupName, type, status: 'joining', startedAt: null });
+    setCall({ ...info, status: 'joining' });
     const mine = ++attempt.current;
     try {
-      const stream = await getMedia(type, { small: true });
+      const stream = await getMedia(info.type, { small: true });
       if (mine !== attempt.current) return stream.getTracks().forEach((t) => t.stop()); // camera khulta pehla cut karyu
+      stream.getAudioTracks().forEach((t) => (t.enabled = !mute));
+      stream.getVideoTracks().forEach((t) => (t.enabled = !noCamera));
       streamRef.current = stream;
+      setMuted(mute);
+      setCameraOff(noCamera);
       setLocalStream(stream);
     } catch (err) {
       if (mine === attempt.current) closeWith(err.message);
       return;
     }
-    enterRoom({ rejoin: false });
+    enterRoom({ rejoin });
+  };
+
+  // ---------- Call sharu karo / chalu call ma join thao ----------
+  const joinCall = (groupId, type, groupName) => {
+    if (busyRef.current || (gcallRef.current && gcallRef.current.status !== 'ringing')) return;
+    openCall({ groupId, groupName, type, startedAt: null });
   };
 
   const leaveCall = () => {
@@ -185,11 +196,14 @@ export default function useGroupCall({ onError, busy }) {
       if (gcallRef.current?.status === 'joined') enterRoom({ rejoin: true });
     };
 
-    // Page bandh / refresh: bija ne turant khabar pade
+    // Refresh: call yaad rakho, page khulta j pachha jodaishu (niche). Tab bandh kari hoy to server 20 second pachhi kadhe.
     const onPageHide = () => {
-      if (gcallRef.current && gcallRef.current.status !== 'ringing') {
-        socket.emit('call:group-leave', { group_id: gcallRef.current.groupId });
-      }
+      const c = gcallRef.current;
+      if (!c || c.status === 'ringing') return;
+      saveCall('group', {
+        call: { groupId: c.groupId, groupName: c.groupName, type: c.type, startedAt: c.startedAt },
+        ...mediaFlags(streamRef.current, resumed.current),
+      });
     };
 
     const events = {
@@ -211,6 +225,16 @@ export default function useGroupCall({ onError, busy }) {
       window.removeEventListener('pagehide', onPageHide);
     };
   }, [cleanup, closeWith, enterRoom, setCall]);
+
+  // Refresh pachhi: chalu call ma pachha. Screen j bandh thai (logout / admin panel) -> call chhodo.
+  useEffect(() => {
+    const saved = takeSavedCall('group');
+    resumed.current = saved;
+    if (saved) openCall(saved.call, { rejoin: true, muted: saved.muted, cameraOff: saved.cameraOff });
+    return () => {
+      if (gcallRef.current && gcallRef.current.status !== 'ringing') leaveCall();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
     gcall,

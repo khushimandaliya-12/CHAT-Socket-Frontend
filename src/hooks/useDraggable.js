@@ -1,39 +1,81 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const GAP = 12; // screen ni dhaar thi ochha ma ochhu antar
 const TAP = 8; // aatla px thi ochhu khase to e tap che, drag nahi
 const clamp = (n, min, max) => Math.max(min, Math.min(n, Math.max(min, max)));
 
-// Nana box ne aangli / mouse thi khasedo. Chodo etle najik ni (dabi / jamni) dhaare chonti jay.
+// Box ne aangli / mouse thi khasedo.
 //   enabled  -> false hoy to khasedi na shakay
-//   floorRef -> box aa element ni upar j rahe (dabay nahi)
+//   snap     -> chodo etle najik ni (dabi / jamni) dhaare chonti jay; nahi to jya chodo tya j rahe
+//   floorRef -> (marji) box aa element ni upar j rahe (dabay nahi)
 //   onTap    -> khasedya vagar fakt dabavyu
-export default function useDraggable({ enabled, floorRef, onTap }) {
+//
+// "want" = user e jya mukyu e jagya. Keyboard khule / phone aado thay to box kamchalau khase,
+// pan want badlatu nathi, etle pachhi e potani jagya e pachho aave.
+export default function useDraggable({ enabled, snap = false, floorRef, onTap }) {
   const ref = useRef(null);
   const grab = useRef(null); // box ma kai jagya e thi pakdyu
+  const want = useRef(null); // { left, top, side }
   const [pos, setPos] = useState(null); // null = CSS ni mool jagya
   const [dragging, setDragging] = useState(false);
 
-  // Screen ni andar rahe evi jagya. stickTo: 'left' / 'right' = e dhaare chontadu
-  const fit = (left, top, stickTo) => {
-    const box = ref.current;
-    const area = box.offsetParent;
-    const maxLeft = area.clientWidth - box.offsetWidth - GAP;
-    const floor = floorRef.current ? floorRef.current.offsetTop : area.clientHeight;
-    const side = stickTo || (left + box.offsetWidth / 2 > area.clientWidth / 2 ? 'right' : 'left');
-    const edge = side === 'right' ? maxLeft : GAP;
-    return { side, left: stickTo ? edge : clamp(left, GAP, maxLeft), top: clamp(top, GAP, floor - box.offsetHeight - GAP) };
-  };
+  // Box je jagya ma fari shake e. top = e jagya kya thi sharu thay
+  const getArea = useCallback(() => {
+    const parent = ref.current.offsetParent;
+    if (parent) return { width: parent.clientWidth, top: 0, height: floorRef?.current?.offsetTop ?? parent.clientHeight };
+    // position: fixed -> kharekhar dekhato bhag (keyboard khule tyare page upar khase, e pan gano)
+    const view = window.visualViewport;
+    return {
+      width: document.documentElement.clientWidth,
+      top: view ? view.offsetTop : 0,
+      height: view ? view.height : window.innerHeight,
+    };
+  }, [floorRef]);
 
-  // Phone aado / ubho thay to pan box screen ni andar rahe
+  // want pramane box muko, pan screen ni andar j
+  const place = useCallback(() => {
+    if (!ref.current || !want.current) return;
+    const box = ref.current;
+    const area = getArea();
+    const { left, top, side } = want.current;
+    const maxLeft = area.width - box.offsetWidth - GAP;
+    const edge = { left: GAP, right: maxLeft }[side];
+    setPos({
+      left: edge ?? clamp(left, GAP, maxLeft),
+      top: area.top + clamp(top, GAP, area.height - box.offsetHeight - GAP),
+    });
+  }, [getArea]);
+
+  // Chalu thay tyare fixed box ni haal ni jagya yaad rakho; bandh thay to fari mool jagya
   useEffect(() => {
-    const onResize = () => setPos((p) => (p && ref.current ? fit(p.left, p.top, p.side) : p));
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  });
+    if (!enabled) {
+      want.current = null;
+      setPos(null);
+      return;
+    }
+    const box = ref.current;
+    if (box && !box.offsetParent) {
+      want.current = { left: box.offsetLeft, top: box.offsetTop };
+      place();
+    }
+  }, [enabled, place]);
+
+  // Phone aado / ubho, keyboard khule / bandh, page khase
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const view = window.visualViewport;
+    window.addEventListener('resize', place);
+    view?.addEventListener('resize', place);
+    view?.addEventListener('scroll', place);
+    return () => {
+      window.removeEventListener('resize', place);
+      view?.removeEventListener('resize', place);
+      view?.removeEventListener('scroll', place);
+    };
+  }, [enabled, place]);
 
   const onPointerDown = (e) => {
-    if (!enabled || e.button !== 0 || grab.current) return;
+    if (!enabled || e.button !== 0 || grab.current || e.target.closest('button')) return; // andar na button chalva do
     const box = ref.current;
     grab.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX - box.offsetLeft, y: e.clientY - box.offsetTop };
     box.setPointerCapture(e.pointerId);
@@ -44,15 +86,27 @@ export default function useDraggable({ enabled, floorRef, onTap }) {
     if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) < TAP) return;
     g.moved = true;
     setDragging(true);
-    setPos(fit(e.clientX - g.x, e.clientY - g.y));
+    want.current = { left: e.clientX - g.x, top: e.clientY - g.y - getArea().top };
+    place();
   };
   const onPointerEnd = (e) => {
     const g = grab.current;
     if (g?.id !== e.pointerId) return;
     grab.current = null;
-    if (!g.moved) return e.type === 'pointerup' && onTap();
+    if (!g.moved) {
+      if (e.type === 'pointerup') onTap();
+      return;
+    }
     setDragging(false);
-    setPos((p) => p && fit(p.left, p.top, p.side));
+    const box = ref.current;
+    const area = getArea();
+    const center = box.offsetLeft + box.offsetWidth / 2;
+    want.current = {
+      left: box.offsetLeft,
+      top: box.offsetTop - area.top,
+      side: snap ? (center > area.width / 2 ? 'right' : 'left') : undefined,
+    };
+    place();
   };
 
   return {

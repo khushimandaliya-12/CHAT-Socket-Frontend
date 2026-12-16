@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import useBackClose from '../../hooks/useBackClose';
 import LoginBackdrop from '../../components/Auth/LoginBackdrop';
 import CredentialsForm from './CredentialsForm';
 import VerifyEmail from './VerifyEmail';
@@ -19,6 +20,10 @@ function Login({ onLogin }) {
     setNotice('');
     setForm((old) => ({ ...old, password: '', confirm: '' }));
   };
+
+  // Phone nu back: code -> form -> login
+  useBackClose(view !== 'login', () => show('login'));
+  useBackClose(view === 'verify', () => setView('register'));
 
   const onResult = (data) => {
     if (!data.ticket) return onLogin(data);

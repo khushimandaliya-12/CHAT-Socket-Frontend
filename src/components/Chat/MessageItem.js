@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useBackClose from '../../hooks/useBackClose';
 import { MESSAGE_EDIT_MINUTES } from '../../config';
 import { fileKind } from '../../utils/file';
 import { isEmojiOnly, splitEmojis } from '../../utils/emoji';
@@ -99,6 +100,8 @@ function MessageItem({
     mine &&
     !deleted &&
     (!MESSAGE_EDIT_MINUTES || Date.now() - new Date(m.created_at).getTime() < MESSAGE_EDIT_MINUTES * 60 * 1000);
+
+  useBackClose(menu, () => setMenu(null));
 
   // Bahar click thay to menu bandh
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import useBackClose from '../../hooks/useBackClose';
 import AdminDashboard from '../../components/Admin/AdminDashboard';
 import AdminUsers from '../../components/Admin/AdminUsers';
 import AdminGroups from '../../components/Admin/AdminGroups';
@@ -23,6 +24,8 @@ const TABS = [
 // Dabi baju tab, jamni baju e tab nu kaam. "← Back to chat" thi pacha chat ma.
 function AdminPanel({ me, onBack }) {
   const [tab, setTab] = useState('dashboard');
+  useBackClose(true, onBack); // phone nu back: pehla dashboard, pachhi chat
+  useBackClose(tab !== 'dashboard', () => setTab('dashboard'));
 
   return (
     <div className="admin-app">

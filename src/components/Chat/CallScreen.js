@@ -1,25 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import useDraggable from '../../hooks/useDraggable';
 import Avatar from './Avatar';
+import CallWindow from './CallWindow';
+import MediaEl from './MediaEl';
 import { HangUpIcon, MicIcon, MicOffIcon, PhoneIcon, VideoIcon, VideoOffIcon } from './Icons';
-
-// <video> / <audio> ma MediaStream muko (React ma srcObject sidhu nathi lagatu)
-function MediaEl({ stream, kind = 'video', ...props }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream || null;
-  }, [stream]);
-  return kind === 'audio' ? <audio ref={ref} autoPlay /> : <video ref={ref} autoPlay playsInline {...props} />;
-}
 
 // Banne video: motu (aakhi screen) + nanu (khune, khasedi shakay).
 // Nana par tap -> banne ni jagya badlay. <video> e j rahe che, fakt class badlay che, etle awaaj atke nahi.
-function CallVideos({ localStream, remoteStream, cameraOff, calling, floorRef }) {
+// mini = aakhi call nani che: hamesha samne valu video j dekhay.
+function CallVideos({ localStream, remoteStream, cameraOff, calling, mini, floorRef }) {
   const [swapped, setSwapped] = useState(false);
   const canSwap = !!(localStream && remoteStream);
-  const mineIsBig = canSwap && swapped;
+  const mineIsBig = canSwap && swapped && !mini;
   const swap = () => canSwap && setSwapped((v) => !v);
-  const { dragging, props: dragProps } = useDraggable({ enabled: !calling, floorRef, onTap: swap });
+  const { dragging, props: dragProps } = useDraggable({ enabled: !calling && !mini, snap: true, floorRef, onTap: swap });
 
   const small = {
     className: 'call-small' + (calling ? '' : ' movable') + (dragging ? ' dragging' : ''),
@@ -61,7 +55,13 @@ const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s 
 function CallScreen({ c, peer }) {
   const { call, localStream, remoteStream, muted, cameraOff } = c;
   const [seconds, setSeconds] = useState(0);
+  const [mini, setMini] = useState(false);
   const controlsRef = useRef(null);
+
+  // Navo call hamesha moti screen ma khule
+  useEffect(() => {
+    if (!call) setMini(false);
+  }, [call]);
 
   // Vaat chalu thay pachhi samay gano
   useEffect(() => {
@@ -79,18 +79,19 @@ function CallScreen({ c, peer }) {
     ringing: `Incoming ${isVideo ? 'video' : 'voice'} call...`,
     calling: 'Calling...',
     connecting: 'Connecting...',
-    active: clock(seconds),
+    active: call.reconnecting ? 'Reconnecting...' : clock(seconds),
   }[call.status];
   const showVideos = isVideo && (call.status === 'active' || call.status === 'connecting' || call.status === 'calling');
 
   return (
-    <div className={`call-screen ${isVideo ? 'video' : 'audio'} ${call.status}`} role="dialog" aria-label="Call">
+    <CallWindow className={`${isVideo ? 'video' : 'audio'} ${call.status}`} label="Call" ringing={call.status === 'ringing'} mini={mini} onMiniChange={setMini}>
       {showVideos && (
         <CallVideos
           localStream={localStream}
           remoteStream={remoteStream}
           cameraOff={cameraOff}
           calling={call.status === 'calling'}
+          mini={mini}
           floorRef={controlsRef}
         />
       )}
@@ -142,7 +143,7 @@ function CallScreen({ c, peer }) {
           </>
         )}
       </div>
-    </div>
+    </CallWindow>
   );
 }
 

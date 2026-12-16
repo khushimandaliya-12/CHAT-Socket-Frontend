@@ -1,22 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../services/socket';
+import { createCallMesh } from '../utils/callMesh';
 import { startRing, stopRing } from '../utils/ringtone';
+import { mediaFlags, saveCall, takeSavedCall } from '../utils/savedCall';
 
 // ======================================================================
 //  Voice / Video call (WebRTC) - 1 to 1
 //
 //  call = null (koi call nathi) athva:
 //    { peerId, peerName, type: 'audio'|'video', direction: 'out'|'in',
-//      status: 'calling' | 'ringing' | 'connecting' | 'active', startedAt }
+//      status: 'calling' | 'ringing' | 'connecting' | 'active', startedAt, reconnecting }
 //      calling    = me call karyo, samne vage che
 //      ringing    = mane call aave che (Accept / Decline)
 //      connecting = upadyo, be browser jodaay che
-//      active     = vaat chalu (samay gane che)
+//      active     = vaat chalu (samay gane che). reconnecting = net gayu / samne vale refresh karyu
+//  Jodan (WebRTC) utils/callMesh.js ma che (group call sathe ek j).
 // ======================================================================
 
 // STUN: dar browser ne potanu "internet address" shodhva madad kare (Google no free server)
 export const ICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 const RING_TIMEOUT_MS = 30000; // 30 second koi na upade to "No answer"
+const CONNECT_LIMIT_MS = 30000; // aatla samay ma na jodaay / pachhu na jodaay to call bandh
 
 // ---------------------------------------------------------------
 // STEP 2: Mic / camera chalu karo (browser "Allow?" puchhe)
@@ -48,9 +52,8 @@ export default function useCall({ onError, busy }) {
   const [cameraOff, setCameraOff] = useState(false);
 
   const callRef = useRef(null); // socket na event ma haal ni call (state juni na pade)
-  const pcRef = useRef(null); // RTCPeerConnection
+  const meshRef = useRef(null); // samne vala sathe nu jodan (utils/callMesh.js)
   const streamRef = useRef(null); // maro mic/camera
-  const pendingIce = useRef([]); // offer/answer pehla aavela ICE (pachhi umerishu)
   const ringTimer = useRef(null);
   const dropTimer = useRef(null);
   const busyRef = useRef(busy);
@@ -66,11 +69,11 @@ export default function useCall({ onError, busy }) {
     stopRing();
     clearTimeout(ringTimer.current);
     clearTimeout(dropTimer.current);
-    pcRef.current?.close();
-    pcRef.current = null;
+    dropTimer.current = null;
+    meshRef.current?.close();
+    meshRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-    pendingIce.current = [];
     setLocalStream(null);
     setRemoteStream(null);
     setMuted(false);
@@ -78,46 +81,48 @@ export default function useCall({ onError, busy }) {
     update(null);
   }, [update]);
 
-  const signal = (data) => socket.emit('call:signal', { to: callRef.current?.peerId, data });
-
   // ---------------------------------------------------------------
-  // STEP 3: Be browser ne jodo (RTCPeerConnection)
+  // STEP 3 + 4: samne vala sathe jodan. Offer / answer / ICE ane fari prayatna callMesh sambhale.
   // ---------------------------------------------------------------
-  const createPeer = useCallback(() => {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    pcRef.current = pc;
-
-    // maro awaaj/video connection ma muko -> samne vala ne jaay
-    streamRef.current.getTracks().forEach((track) => pc.addTrack(track, streamRef.current));
-
-    // samne vala no awaaj/video aave tyare
-    pc.ontrack = (e) => setRemoteStream(e.streams[0]);
-
-    // STEP 4: ICE - "mane aa rasta thi pahonchi shakay" (address) - malta j samne mokalo
-    pc.onicecandidate = (e) => e.candidate && signal({ candidate: e.candidate });
-
-    // Jodan ni sthiti
-    pc.onconnectionstatechange = () => {
-      const state = pc.connectionState;
-      if (state === 'connected') {
+  const openConnection = () => {
+    const { peerId, peerName } = callRef.current;
+    const onChange = (peers) => {
+      const peer = peers[peerId];
+      setRemoteStream(peer?.stream || null);
+      if (peer?.status === 'connected') {
         clearTimeout(dropTimer.current);
-        if (callRef.current?.status !== 'active') update({ status: 'active', startedAt: Date.now() });
+        dropTimer.current = null;
+        update({ status: 'active', reconnecting: false, startedAt: callRef.current.startedAt || Date.now() });
+        return;
       }
-      // thodi var tutyu (network jhatko) -> 10 second raah, pachhi kapi nakho
-      if (state === 'disconnected') {
-        clearTimeout(dropTimer.current);
-        dropTimer.current = setTimeout(() => endCall('Call disconnected'), 10000);
+      // Haju nathi jodayu / tutyu: thodi raah (net jhatko, samne vale refresh karyu), pachhi bandh
+      const wasTalking = callRef.current.status === 'active';
+      if (wasTalking) update({ reconnecting: true });
+      if (!dropTimer.current) {
+        const message = wasTalking ? 'Call disconnected' : 'Could not connect the call';
+        dropTimer.current = setTimeout(() => endCall(message), CONNECT_LIMIT_MS);
       }
-      if (state === 'failed') endCall('Could not connect the call');
     };
-    return pc;
-  }, [update]); // eslint-disable-line react-hooks/exhaustive-deps
+    meshRef.current?.close();
+    meshRef.current = createCallMesh({
+      iceServers: ICE_SERVERS,
+      localStream: streamRef.current,
+      send: (to, data) => socket.emit('call:signal', { to, data }),
+      onChange,
+    });
+    meshRef.current.add(peerId, peerName);
+  };
 
-  // Remote description aavi gayu? to rah joti ICE umero
-  const flushIce = async () => {
-    const pc = pcRef.current;
-    for (const c of pendingIce.current) await pc.addIceCandidate(c).catch(() => {});
-    pendingIce.current = [];
+  // Chalu call mate mic/camera. false = aatli var ma call kapai gayo
+  const openMedia = async (type) => {
+    const stream = await getMedia(type);
+    if (!callRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+    streamRef.current = stream;
+    setLocalStream(stream);
+    return true;
   };
 
   // ---------- Hu call karu chhu ----------
@@ -150,17 +155,34 @@ export default function useCall({ onError, busy }) {
     if (!c || c.status !== 'ringing') return;
     stopRing();
     try {
-      const stream = await getMedia(c.type);
-      streamRef.current = stream;
-      setLocalStream(stream);
+      if (!(await openMedia(c.type))) return;
     } catch (err) {
       socket.emit('call:reject', { to: c.peerId });
       cleanup();
       return onError?.(err.message);
     }
-    createPeer(); // offer ni raah juo (call karnar mokalshe)
+    openConnection(); // offer ni raah juo (call karnar mokalshe)
     update({ status: 'connecting' });
     socket.emit('call:accept', { to: c.peerId });
+  };
+
+  // ---------- Refresh pachhi: e j call ma pachha. saved = { call, muted, cameraOff } ----------
+  const resumeCall = async (saved) => {
+    const { peerId, type } = saved.call;
+    update({ ...saved.call, status: 'connecting' });
+    try {
+      if (!(await openMedia(type))) return;
+    } catch (err) {
+      return endCall(err.message);
+    }
+    if (saved.muted) toggleMute();
+    if (saved.cameraOff) toggleCamera();
+    openConnection();
+    socket.timeout(10000).emit('call:resume', { to: peerId, reload: true }, (err, res) => {
+      if (callRef.current?.peerId !== peerId) return; // aatli var ma kapyo
+      if (err || res.error) return endCall(res?.error || 'Call disconnected');
+      meshRef.current?.call(peerId);
+    });
   };
 
   const rejectCall = () => {
@@ -204,15 +226,13 @@ export default function useCall({ onError, busy }) {
     };
 
     // Samne vale upadyo -> hu "offer" banavi ne mokalu
-    const onAccepted = async ({ from }) => {
+    const onAccepted = ({ from }) => {
       if (!isMyPeer(from) || callRef.current.status !== 'calling') return;
       stopRing();
       clearTimeout(ringTimer.current);
       update({ status: 'connecting' });
-      const pc = createPeer();
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      signal({ type: 'offer', sdp: offer.sdp });
+      openConnection();
+      meshRef.current.call(from);
     };
 
     const onRejected = ({ from, busy }) => {
@@ -235,27 +255,18 @@ export default function useCall({ onError, busy }) {
       if (callRef.current?.status === 'ringing') cleanup();
     };
 
-    // STEP 3 + 4: offer / answer / ice
-    const onSignal = async ({ from, data }) => {
-      if (data?.group_id || !isMyPeer(from) || !pcRef.current) return; // group call na sandesh nahi
-      const pc = pcRef.current;
-      try {
-        if (data.type === 'offer') {
-          await pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });
-          await flushIce();
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          signal({ type: 'answer', sdp: answer.sdp });
-        } else if (data.type === 'answer') {
-          await pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
-          await flushIce();
-        } else if (data.candidate) {
-          if (pc.remoteDescription) await pc.addIceCandidate(data.candidate);
-          else pendingIce.current.push(data.candidate); // haju offer/answer nathi aavyu
-        }
-      } catch (err) {
-        console.error('Call signal error:', err);
-      }
+    const onSignal = ({ from, data }) => {
+      if (data && !data.group_id && isMyPeer(from)) meshRef.current?.handleSignal(from, data); // group na sandesh nahi
+    };
+
+    // Samne vale refresh karyu ne pachho aavyo: junu jodan kadho, e navo offer mokalshe
+    const onPeerResumed = ({ from }) => {
+      if (isMyPeer(from) && streamRef.current) openConnection();
+    };
+
+    // Maru net pachhu aavyu: server ne kaho "hu haju call ma chhu" (awaaj/video nu jodan callMesh jate sudhare)
+    const onConnect = () => {
+      if (callRef.current?.status === 'active') socket.emit('call:resume', { to: callRef.current.peerId });
     };
 
     socket.on('call:incoming', onIncoming);
@@ -264,6 +275,8 @@ export default function useCall({ onError, busy }) {
     socket.on('call:ended', onEnded);
     socket.on('call:handled', onHandled);
     socket.on('call:signal', onSignal);
+    socket.on('call:peer-resumed', onPeerResumed);
+    socket.on('connect', onConnect);
     return () => {
       socket.off('call:incoming', onIncoming);
       socket.off('call:accepted', onAccepted);
@@ -271,15 +284,31 @@ export default function useCall({ onError, busy }) {
       socket.off('call:ended', onEnded);
       socket.off('call:handled', onHandled);
       socket.off('call:signal', onSignal);
+      socket.off('call:peer-resumed', onPeerResumed);
+      socket.off('connect', onConnect);
     };
-  }, [cleanup, createPeer, update, onError]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cleanup, update, onError]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Tab bandh / refresh thay tyare samne vala ne "kapyo" kaho
   useEffect(() => {
-    const onUnload = () => callRef.current && socket.emit('call:end', { to: callRef.current.peerId });
-    window.addEventListener('beforeunload', onUnload);
-    return () => window.removeEventListener('beforeunload', onUnload);
-  }, []);
+    const saved = takeSavedCall('direct');
+    if (saved) resumeCall(saved);
+
+    // Refresh / tab bandh: vaat chalu hoy to yaad rakho (pachha jodaishu), ring vagti hoy to kapo
+    const onPageHide = () => {
+      const c = callRef.current;
+      if (!c) return;
+      if (c.status === 'calling' || c.status === 'ringing') return socket.emit('call:end', { to: c.peerId });
+      saveCall('direct', {
+        call: { peerId: c.peerId, peerName: c.peerName, type: c.type, direction: c.direction, startedAt: c.startedAt },
+        ...mediaFlags(streamRef.current, saved),
+      });
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      if (callRef.current) endCall(); // screen j bandh thai (logout / admin panel)
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
     call,

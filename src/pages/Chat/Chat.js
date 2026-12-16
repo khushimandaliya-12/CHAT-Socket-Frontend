@@ -45,7 +45,10 @@ import { loadWallpapers, saveWallpapers } from '../../utils/wallpaper';
 import { SearchIcon, BackIcon } from '../../components/Chat/Icons';
 import { mediaKindOf, mediaLabel } from '../../utils/media';
 import useCall from '../../hooks/useCall';
+import useBackClose from '../../hooks/useBackClose';
 import useGroupCall from '../../hooks/useGroupCall';
+import useKeepBottom from '../../hooks/useKeepBottom';
+import useKeyboardView from '../../hooks/useKeyboardView';
 import GroupCallScreen from '../../components/Chat/GroupCallScreen';
 import CallHistoryPanel from '../../components/Chat/CallHistoryPanel';
 import SecurityModal from '../../components/Chat/SecurityModal';
@@ -89,6 +92,8 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const [members, setMembers] = useState([]); // khula group na members (+ kone kyan sudhi vanchyu)
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
+  useKeyboardView(); // iPhone: keyboard khule to pan header sthir
+  const keepBottomRef = useKeepBottom(); // keyboard khule to pan chhello message dekhay
   const bottomRef = useRef(null);
   const [filter, setFilter] = useState('all');
   const [unread, setUnread] = useState({}); // { chatKey: ketla message vanchya nathi }
@@ -1418,6 +1423,40 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     setSelected(null);
   };
 
+  // ---------- Phone nu "back": chhelle khulelu bandh karo ----------
+  // Call chalu hoy ne biju kai khulu na hoy: ek vaar cheto, jethi bhool thi call na kapay
+  useBackClose(inAnyCall, () => showCallNotice('Call is still on. Go back again to leave'), { atBottom: true });
+  useBackClose(showLocked, () => setShowLocked(false));
+  useBackClose(showArchived, () => setShowArchived(false));
+  useBackClose(showStarred, () => setShowStarred(false));
+  useBackClose(showCalls, () => setShowCalls(false));
+  useBackClose(menuOpen, () => setMenuOpen(false));
+  useBackClose(selected, closeChat);
+  useBackClose(selected && searchOpen, closeSearch);
+  useBackClose(selected && selectedIds, () => setSelectedIds(null));
+  useBackClose(selected && showMedia, () => setShowMedia(false));
+  useBackClose(selected && showInfo, () => setShowInfo(false));
+  useBackClose(selected && showChatTheme, () => setShowChatTheme(false));
+  useBackClose(selected && showDisappearing, () => setShowDisappearing(false));
+  useBackClose(selected && showSchedule, () => setShowSchedule(false));
+  useBackClose(selected && showScheduledList, () => setShowScheduledList(false));
+  useBackClose(selected && showDoodle, () => setShowDoodle(false));
+  useBackClose(isGroup && showPollModal, () => setShowPollModal(false));
+  useBackClose(isGroup && showChecklistModal, () => setShowChecklistModal(false));
+  useBackClose(isGroup && showEventModal, () => setShowEventModal(false));
+  useBackClose(showProfile, () => setShowProfile(false));
+  useBackClose(showSecurity, () => setShowSecurity(false));
+  useBackClose(showStatus, () => setShowStatus(false));
+  useBackClose(showCreateGroup, () => setShowCreateGroup(false));
+  useBackClose(reportMsg, () => setReportMsg(null));
+  useBackClose(remindMsg, () => setRemindMsg(null));
+  useBackClose(infoMsg, () => setInfoMsg(null));
+  useBackClose(forwardMsg, () => setForwardMsg(null));
+  useBackClose(deleteTargets, () => setDeleteTargets(null));
+  useBackClose(pinPrompt, () => setPinPrompt(null));
+  useBackClose(viewOnceUrl, () => setViewOnceUrl(null));
+  useBackClose(lightboxIndex !== null, () => setLightboxIndex(null));
+
   // ---------- 9) Group: banavo / chhodo ----------
   const onGroupCreated = (group) => {
     setShowCreateGroup(false);
@@ -2062,7 +2101,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                   </button>
                 </div>
               )}
-              <div className="messages">
+              <div className="messages" ref={keepBottomRef}>
                 {messages.map((m, i) => {
                   const mine = m.sender_id === me.id;
                   const prev = messages[i - 1];
