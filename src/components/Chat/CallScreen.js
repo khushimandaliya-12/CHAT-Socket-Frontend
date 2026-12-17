@@ -53,7 +53,7 @@ const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s 
 //   ringing  -> aavto call: Accept / Decline
 //   calling  -> me call karyo: "Calling..." + Cancel
 //   connecting / active -> video (motu samne nu, nanu maru; tap thi adla-badli) athva awaaj (avatar) + buttons
-function CallScreen({ c, peer }) {
+function CallScreen({ c, peer, messages, onReply }) {
   const { call, localStream, remoteStream, muted, cameraOff } = c;
   const [seconds, setSeconds] = useState(0);
   const [mini, setMini] = useState(false);
@@ -85,67 +85,81 @@ function CallScreen({ c, peer }) {
   const showVideos = isVideo && (call.status === 'active' || call.status === 'connecting' || call.status === 'calling');
 
   return (
-    <CallWindow className={`${isVideo ? 'video' : 'audio'} ${call.status}`} label="Call" ringing={call.status === 'ringing'} canHide={showVideos && Boolean(remoteStream)} mini={mini} onMiniChange={setMini}>
-      {showVideos && (
-        <CallVideos
-          localStream={localStream}
-          remoteStream={remoteStream}
-          cameraOff={cameraOff}
-          mirror={c.camera.facing === 'user'}
-          calling={call.status === 'calling'}
-          mini={mini}
-          floorRef={controlsRef}
-        />
-      )}
-      {/* Voice call ma fakt awaaj */}
-      {!isVideo && remoteStream && <MediaEl stream={remoteStream} kind="audio" />}
+    <CallWindow
+      className={`${isVideo ? 'video' : 'audio'} ${call.status}`}
+      label="Call"
+      ringing={call.status === 'ringing'}
+      canHide={showVideos && Boolean(remoteStream)}
+      mini={mini}
+      onMiniChange={setMini}
+      messages={messages}
+      onReply={onReply}
+      chatWith={{ chat: { type: 'user', id: call.peerId }, replyTo: name }}
+    >
+      {(low) => (
+        <>
+          {showVideos && (
+            <CallVideos
+              localStream={localStream}
+              remoteStream={remoteStream}
+              cameraOff={cameraOff}
+              mirror={c.camera.facing === 'user'}
+              calling={call.status === 'calling'}
+              mini={mini}
+              floorRef={low ? undefined : controlsRef} // button chhupela hoy to nanu video chhek niche jai shake
+            />
+          )}
+          {/* Voice call ma fakt awaaj */}
+          {!isVideo && remoteStream && <MediaEl stream={remoteStream} kind="audio" />}
 
-      {/* Avatar + naam + sthiti (video chalu hoy tyare upar nanu) */}
-      <div className={'call-info' + (showVideos && remoteStream ? ' over-video' : '')}>
-        {!(showVideos && remoteStream) && (
-          <div className="call-avatar">
-            <span className="ring r1" />
-            <span className="ring r2" />
-            <Avatar name={name} url={peer?.avatar_url} size="xl" />
-          </div>
-        )}
-        <h2>{name}</h2>
-        <p>{statusText}</p>
-      </div>
-
-      {/* Buttons */}
-      <div className="call-controls" ref={controlsRef}>
-        {call.status === 'ringing' ? (
-          <>
-            <button type="button" className="call-btn decline" onClick={c.rejectCall} title="Decline">
-              <HangUpIcon />
-              <small>Decline</small>
-            </button>
-            <button type="button" className="call-btn accept" onClick={c.acceptCall} title="Accept">
-              {isVideo ? <VideoIcon /> : <PhoneIcon />}
-              <small>Accept</small>
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className={'call-btn' + (muted ? ' on' : '')} onClick={c.toggleMute} title={muted ? 'Unmute' : 'Mute'}>
-              {muted ? <MicOffIcon /> : <MicIcon />}
-              <small>{muted ? 'Unmute' : 'Mute'}</small>
-            </button>
-            {isVideo && (
-              <button type="button" className={'call-btn' + (cameraOff ? ' on' : '')} onClick={c.toggleCamera} title="Camera">
-                {cameraOff ? <VideoOffIcon /> : <VideoIcon />}
-                <small>{cameraOff ? 'Camera on' : 'Camera off'}</small>
-              </button>
+          {/* Avatar + naam + sthiti (video chalu hoy tyare upar nanu) */}
+          <div className={'call-info' + (showVideos && remoteStream ? ' over-video' : '')}>
+            {!(showVideos && remoteStream) && (
+              <div className="call-avatar">
+                <span className="ring r1" />
+                <span className="ring r2" />
+                <Avatar name={name} url={peer?.avatar_url} size="xl" />
+              </div>
             )}
-            {isVideo && <FlipCameraButton camera={c.camera} />}
-            <button type="button" className="call-btn decline" onClick={() => c.endCall()} title="End call">
-              <HangUpIcon />
-              <small>{call.status === 'calling' ? 'Cancel' : 'End'}</small>
-            </button>
-          </>
-        )}
-      </div>
+            <h2>{name}</h2>
+            <p>{statusText}</p>
+          </div>
+
+          {/* Buttons */}
+          <div className="call-controls" ref={controlsRef}>
+            {call.status === 'ringing' ? (
+              <>
+                <button type="button" className="call-btn decline" onClick={c.rejectCall} title="Decline">
+                  <HangUpIcon />
+                  <small>Decline</small>
+                </button>
+                <button type="button" className="call-btn accept" onClick={c.acceptCall} title="Accept">
+                  {isVideo ? <VideoIcon /> : <PhoneIcon />}
+                  <small>Accept</small>
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className={'call-btn' + (muted ? ' on' : '')} onClick={c.toggleMute} title={muted ? 'Unmute' : 'Mute'}>
+                  {muted ? <MicOffIcon /> : <MicIcon />}
+                  <small>{muted ? 'Unmute' : 'Mute'}</small>
+                </button>
+                {isVideo && (
+                  <button type="button" className={'call-btn' + (cameraOff ? ' on' : '')} onClick={c.toggleCamera} title="Camera">
+                    {cameraOff ? <VideoOffIcon /> : <VideoIcon />}
+                    <small>{cameraOff ? 'Camera on' : 'Camera off'}</small>
+                  </button>
+                )}
+                {isVideo && <FlipCameraButton camera={c.camera} />}
+                <button type="button" className="call-btn decline" onClick={() => c.endCall()} title="End call">
+                  <HangUpIcon />
+                  <small>{call.status === 'calling' ? 'Cancel' : 'End'}</small>
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
     </CallWindow>
   );
 }

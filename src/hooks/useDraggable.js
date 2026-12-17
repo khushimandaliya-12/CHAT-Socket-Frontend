@@ -7,11 +7,12 @@ const clamp = (n, min, max) => Math.max(min, Math.min(n, Math.max(min, max)));
 // Box ne aangli / mouse thi khasedo.
 //   enabled  -> false hoy to khasedi na shakay
 //   snap     -> chodo etle najik ni (dabi / jamni) dhaare chonti jay; nahi to jya chodo tya j rahe
-//   floorRef -> (marji) box aa element ni upar j rahe (dabay nahi)
+//   floorRef -> (marji) box aa element ni upar j rahe (dabay nahi). Na aapo to chhek niche sudhi jay
 //   onTap    -> khasedya vagar fakt dabavyu
 //
-// "want" = user e jya mukyu e jagya. Keyboard khule / phone aado thay to box kamchalau khase,
+// "want" = user e jya mukyu e jagya. Keyboard khule / phone aado thay / floorRef pacho dekhay to box kamchalau khase,
 // pan want badlatu nathi, etle pachhi e potani jagya e pachho aave.
+// snap vala ne chhek niche chodyo hoy to top = Infinity: niche ni hadd badlay (button chhupay / dekhay) tem box pan sathe jay.
 export default function useDraggable({ enabled, snap = false, floorRef, onTap }) {
   const ref = useRef(null);
   const grab = useRef(null); // box ma kai jagya e thi pakdyu
@@ -60,9 +61,10 @@ export default function useDraggable({ enabled, snap = false, floorRef, onTap })
     }
   }, [enabled, place]);
 
-  // Phone aado / ubho, keyboard khule / bandh, page khase
+  // Farvani jagya badlay (floorRef), phone aado / ubho, keyboard khule / bandh, page khase
   useEffect(() => {
     if (!enabled) return undefined;
+    place();
     const view = window.visualViewport;
     window.addEventListener('resize', place);
     view?.addEventListener('resize', place);
@@ -100,10 +102,12 @@ export default function useDraggable({ enabled, snap = false, floorRef, onTap })
     setDragging(false);
     const box = ref.current;
     const area = getArea();
+    const top = box.offsetTop - area.top;
+    const atFloor = snap && top >= area.height - box.offsetHeight - GAP - TAP;
     const center = box.offsetLeft + box.offsetWidth / 2;
     want.current = {
       left: box.offsetLeft,
-      top: box.offsetTop - area.top,
+      top: atFloor ? Infinity : top,
       side: snap ? (center > area.width / 2 ? 'right' : 'left') : undefined,
     };
     place();

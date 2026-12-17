@@ -34,7 +34,7 @@ function Tile({ name, avatarUrl, stream, status, video, mine, mirror, lead, mute
 }
 
 // Group call ni aakhi screen
-function GroupCallScreen({ g, me, users, nameOf }) {
+function GroupCallScreen({ g, me, users, nameOf, messages, onReply }) {
   const { gcall, peers, localStream, muted, cameraOff } = g;
   const [seconds, setSeconds] = useState(0);
   const [mini, setMini] = useState(false);
@@ -101,7 +101,16 @@ function GroupCallScreen({ g, me, users, nameOf }) {
   else if (gcall.startedAt) headStatus = clock(seconds);
   else if (count > 1) headStatus = 'Connecting...';
   return (
-    <CallWindow className={`group-call ${gcall.type}`} label="Group call" canHide={isVideo && others.length > 0} mini={mini} onMiniChange={setMini}>
+    <CallWindow
+      className={`group-call ${gcall.type}`}
+      label="Group call"
+      canHide={isVideo && others.length > 0}
+      mini={mini}
+      onMiniChange={setMini}
+      messages={messages}
+      onReply={onReply}
+      chatWith={{ chat: { type: 'group', id: gcall.groupId }, replyTo: gcall.groupName }}
+    >
       <div className="gc-head">
         <b>{gcall.groupName}</b>
         <small>

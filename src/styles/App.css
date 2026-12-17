@@ -1167,7 +1167,7 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
   background: #1b1f2c; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); border: 2px solid rgba(255, 255, 255, .25);
   animation: pop-up .3s var(--ease-pop);
 }
-.call-small.movable { cursor: grab; touch-action: none; user-select: none; transition: left .25s ease-out, top .25s ease-out; }
+.call-small.movable { cursor: grab; touch-action: none; user-select: none; transition: left .25s ease-out, top .25s ease-out, bottom .25s ease-out; }
 .call-small.dragging { cursor: grabbing; transition: none; }
 .call-screen.calling .call-small { right: 50%; bottom: auto; top: 50%; transform: translate(50%, -40%); width: 220px; }
 
@@ -1186,6 +1186,37 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 .call-btn.accept svg { background: #22c55e; animation: accept-bounce 1.2s ease-in-out infinite; }
 @keyframes accept-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 
+/* Call upar aavta message (pardarshak) + tya j javab */
+.call-chat { position: absolute; left: 14px; bottom: 160px; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: min(300px, calc(100% - 160px)); pointer-events: none; transition: bottom .25s ease-out; }
+.call-chat > * { pointer-events: auto; }
+/* DP + lakhan, patti nathi: safed video par pan vanchay te mate akshar ni aaspas kali kinari */
+.call-msgs { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 100%; }
+.call-chat > .call-msgs { pointer-events: none; }
+.call-msg { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 2px 0; background: none; color: #fff; text-align: left; font-size: 15px; font-weight: 600; line-height: 1.3; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 6px rgba(0, 0, 0, .8); pointer-events: auto; animation: fade-up .25s ease-out; transition: opacity .4s; }
+.call-msg .avatar { text-shadow: none; }
+.call-msg > span:last-child { display: -webkit-box; overflow: hidden; padding: 0 3px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+/* Juna upar taraf zankha thata jay, pachhi upar sarki ne nikle (hooks/useCallMessages.js LEAVE_MS) */
+.call-msg:nth-last-child(3) { opacity: .8; }
+.call-msg:nth-last-child(n+4) { opacity: .55; }
+.call-msg.leaving { animation: call-msg-out .4s ease-in forwards; pointer-events: none; }
+@keyframes call-msg-out { to { opacity: 0; transform: translateY(-24px); } }
+.call-screen:has(.call-msg) .gc-name { visibility: hidden; } /* group: video par nu naam lakhan sathe bhegu na thay */
+/* Button chhupela (.low): message ane nanu video e jagya ma niche aave */
+.call-screen.low .call-chat, .call-screen.low .call-small { bottom: 14px; }
+/* Javab lakhay che: button ni jagya e lakhvanu box */
+.call-chat.replying { right: 14px; bottom: 14px; width: auto; max-width: 520px; }
+.call-chat.replying .call-msgs { max-width: min(300px, calc(100% - 120px)); } /* nana video par na chade */
+.call-screen:has(.call-chat.replying) .call-controls { visibility: hidden; }
+.call-reply { width: 100%; }
+.call-reply > div { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 16px; border: 1px solid rgba(255, 255, 255, .25); border-radius: 999px; background: rgba(0, 0, 0, .2); }
+.call-reply input { flex: 1; min-width: 0; padding: 10px 0; border: none; outline: none; background: none; color: #fff; font-size: 16px; text-shadow: 0 0 3px #000; } /* 16px: iPhone zoom na kare */
+.call-reply input::placeholder { color: rgba(255, 255, 255, .7); }
+.call-reply button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: none; color: #fff; }
+.call-reply button[type="submit"] { background: var(--brand); }
+.call-reply .form-error { display: block; margin: 0 0 6px 12px; color: #ffb4ab; font-weight: 700; text-shadow: 0 1px 3px #000; }
+/* iPhone: keyboard khule to box ena upar rahe */
+.keyboard-open .call-chat.replying { top: calc(var(--view-top) + var(--view-height) - 14px); bottom: auto; transform: translateY(-100%); }
+
 /* Chat head na call button */
 .call-start:disabled { opacity: .4; cursor: default; }
 
@@ -1197,6 +1228,7 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 }
 
 @media (max-width: 700px) {
+  .call-chat { bottom: 150px; width: calc(100% - 148px); }
   .call-small { width: 110px; right: 12px; bottom: 150px; border-radius: 14px; }
   .call-screen.calling .call-small { width: 160px; }
   .call-controls { gap: 14px; padding: 12px 16px; }
@@ -1222,13 +1254,14 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 .gc-name { position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; font-weight: 800; }
 
 /* Video par tap: button, naam, minimise chhupay (fari tap thi pachha) */
-.call-info.over-video, .gc-head, .gc-name, .call-controls, .call-resize { transition: opacity .2s, visibility .2s; }
-.clean .call-info.over-video, .clean .gc-head, .clean .gc-name, .clean .call-controls, .clean .call-resize { visibility: hidden; opacity: 0; }
+.call-info.over-video, .gc-head, .gc-name, .call-controls, .call-corner { transition: opacity .2s, visibility .2s; }
+.clean .call-info.over-video, .clean .gc-head, .clean .gc-name, .clean .call-controls, .clean .call-corner { visibility: hidden; opacity: 0; }
 
 /* ---------- Call nani screen ma (chat vaapri shakay) ---------- */
-.call-resize { position: absolute; top: 18px; right: 18px; z-index: 4; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff; }
-.call-resize:hover { background: rgba(0, 0, 0, .65); }
-.call-resize svg { width: 20px; height: 20px; }
+.call-corner { position: absolute; top: 18px; right: 18px; z-index: 4; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff; }
+.call-corner:hover { background: rgba(0, 0, 0, .65); }
+.call-corner svg { width: 20px; height: 20px; }
+.call-message { top: 70px; }
 .call-screen.ringing .call-resize { display: none; }
 
 .call-screen.mini {

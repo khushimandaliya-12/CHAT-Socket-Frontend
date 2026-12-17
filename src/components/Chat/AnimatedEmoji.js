@@ -6,7 +6,7 @@ import { codeToEmoji, notoAnimated, notoCode, notoStatic } from '../../utils/med
 //   emoji  = "😊" (athva code = "1f60a")
 //   still  = true hoy to sthir (nanu svg) batavo, mouse lavo/active=true tyare j halto (picker mate halku)
 // Je emoji nu animation nathi (jem ke 🇮🇳 flag) tyare saadu emoji j batavo.
-function AnimatedEmoji({ emoji, code: codeProp, still = false, active = false, className = '' }) {
+function EmojiImage({ emoji, code: codeProp, still = false, active = false, className = '' }) {
   // 0 = fe0f sathe try, 1 = fe0f vagar try, 2 = Noto ma nathi -> saadu emoji
   const [attempt, setAttempt] = useState(0);
   const [hover, setHover] = useState(false);
@@ -29,5 +29,8 @@ function AnimatedEmoji({ emoji, code: codeProp, still = false, active = false, c
     />
   );
 }
+
+// key: emoji badlay (message edit thay) to navi sharuaat, nahi to juna emoji nu "animation nathi" yaad rahi jay
+const AnimatedEmoji = (props) => <EmojiImage key={props.code || props.emoji} {...props} />;
 
 export default AnimatedEmoji;

@@ -172,6 +172,14 @@ export const FlipCameraIcon = () => (
   </svg>
 );
 
+// Call ma thi message lakho
+export const ChatIcon = () => (
+  <svg {...base}>
+    <path d="M21 12a8 8 0 0 1-8 8H4l2-3.2A8 8 0 1 1 21 12z" />
+    <path d="M9 10.5h8M9 14h5" />
+  </svg>
+);
+
 // Call ni screen nani / moti
 export const ShrinkIcon = () => (
   <svg {...base}>

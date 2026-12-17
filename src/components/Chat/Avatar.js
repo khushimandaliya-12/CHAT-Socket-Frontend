@@ -22,7 +22,7 @@ function Avatar({ name, url, size = 'md', group = false, online = false, onClick
   const cls = `avatar ${size}${group ? ' group' : ''}${onClick ? ' clickable' : ''}`;
   return (
     <span className={cls} onClick={onClick} style={url ? undefined : { background: avatarColor(name) }}>
-      {url ? <img src={fileUrl(url)} alt={name} /> : group ? initials(name) : (name || '?')[0].toUpperCase()}
+      {url ? <img src={fileUrl(url)} alt={name} /> : group ? initials(name) : [...(name || '?')][0].toUpperCase() /* [...]: emoji thi sharu thatu naam pan barabar */}
       {online && <span className="online-dot" />}
     </span>
   );

@@ -5,6 +5,7 @@ import { formatDuration } from '../../utils/file';
 import ComposerMenu from './ComposerMenu';
 import EmojiPicker from './EmojiPicker';
 import { EFFECTS } from '../../utils/effects';
+import { keepFocus } from '../../utils/keyboard';
 import { AttachIcon, EmojiIcon, ImageIcon, MicIcon, SendIcon, TrashIcon } from './Icons';
 
 // Niche no message box: [ Message lakho...   😊 📎 🖼️ 🎤 ＋ | ➤ ]   (＋ = baki badha kaam, ComposerMenu.js)
@@ -145,7 +146,7 @@ function Composer({
               key={u.id}
               type="button"
               className={i === mentionIndex ? 'on' : ''}
-              onMouseDown={(e) => e.preventDefault()}
+              onMouseDown={keepFocus}
               onClick={() => pickMention(u)}
             >
               <span className="avatar sm">{u.label[0].toUpperCase()}</span>
@@ -180,6 +181,7 @@ function Composer({
         <input
           ref={inputRef}
           className="composer-input"
+          enterKeyHint="send" // phone na keyboard ma "Send" button
           maxLength={5000} // backend ni MAX_TEXT jetlu j
           value={text}
           onChange={(e) => changeText(e.target.value, e.target.selectionStart)}
@@ -199,7 +201,7 @@ function Composer({
         <button
           type="button"
           className={'composer-icon' + (showEmoji ? ' on' : '')}
-          onMouseDown={(e) => e.preventDefault()} // input nu focus/cursor na jaay
+          onMouseDown={keepFocus} // input nu focus/cursor na jaay
           onClick={() => setShowEmoji((v) => !v)}
           title="Emoji"
         >
@@ -259,7 +261,8 @@ function Composer({
         <button
           type="submit"
           className={'composer-send' + (canSend ? ' active' : '')}
-          disabled={!canSend}
+          onMouseDown={keepFocus} // mokalya pachhi phone nu keyboard khulu rahe
+          aria-disabled={!canSend} // "disabled" nahi: khali hoy ne dabay to keyboard bandh thai jay. Khali message onSubmit roke che
           title="Send (Enter)"
         >
           {uploading ? <span className="spinner" /> : <SendIcon />}
