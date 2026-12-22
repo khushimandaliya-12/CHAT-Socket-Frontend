@@ -4,7 +4,23 @@ import { SESSION_KEY as KEY } from '../config';
 // Logout na karo tya sudhi. (Badha tab ma ek j user. Biju account sathe joie to Incognito tab vaapro.)
 const RENEW_AFTER_MS = 24 * 60 * 60 * 1000;
 
-export const getSession = () => JSON.parse(localStorage.getItem(KEY) || 'null');
+// Sacho session = { user: { id, name }, token }. Biju kai hoy (tutelu JSON, adhuro data, athva
+// localhost na bija project e e j naam thi mukelo data) to te session nathi: kadhi nakho, login screen dekhay.
+const isValid = (s) =>
+  Boolean(s && typeof s.token === 'string' && s.user && Number.isInteger(s.user.id) && typeof s.user.name === 'string');
+
+export function getSession() {
+  const raw = localStorage.getItem(KEY);
+  if (!raw) return null;
+  try {
+    const session = JSON.parse(raw);
+    if (isValid(session)) return session;
+  } catch {
+    // tutelu JSON -> niche kadhi nakhiye
+  }
+  localStorage.removeItem(KEY);
+  return null;
+}
 export const saveSession = ({ user, token }) => localStorage.setItem(KEY, JSON.stringify({ user, token, savedAt: Date.now() }));
 export const clearSession = () => localStorage.removeItem(KEY);
 

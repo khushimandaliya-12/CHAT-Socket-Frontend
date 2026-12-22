@@ -1752,3 +1752,9 @@ body.dark .chat.wall-sand, body.dark .wall-option.wall-sand { --chat-bg: #201c12
   .admin-brand { padding: 6px 10px; }
   .admin-main { padding: 16px; }
 }
+
+/* ---------- Crash screen (ErrorBoundary): khali page ne badle ---------- */
+.crash-screen { max-width: 640px; margin: 80px auto; padding: 24px; font-family: inherit; color: #1f2937; }
+.crash-screen h2 { margin: 0 0 8px; }
+.crash-detail { overflow-x: auto; padding: 12px; background: #fdecea; color: #b42318; border-radius: 8px; font-size: 12.5px; white-space: pre-wrap; }
+.crash-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
