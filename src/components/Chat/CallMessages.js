@@ -4,17 +4,8 @@ import { keepFocus } from '../../utils/keyboard';
 import Avatar from './Avatar';
 import { SendIcon } from './Icons';
 
-const SHOW_MS = 8000;
-
-// Ek message: video upar fakt DP ane lakhan (naam / patti vagar). hold = aa message no javab lakhay che, tya sudhi jay nahi. Tap -> javab
-function MessageCard({ item, hold, onReply, onExpire }) {
-  useEffect(() => {
-    if (hold) return undefined;
-    const timer = setTimeout(onExpire, SHOW_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hold]);
-
+// Ek message: video upar fakt DP ane lakhan (naam / patti vagar). Tap -> javab
+function MessageCard({ item, onReply }) {
   const canReply = !item.locked && !item.mine;
   const Card = canReply ? 'button' : 'div';
   return (
@@ -28,7 +19,7 @@ function MessageCard({ item, hold, onReply, onExpire }) {
 // Call ni moti screen upar aavta message + tya j javab.
 //   messages = useCallMessages(), onReply(chat, text) -> Promise (na mokalay to Error)
 function CallMessages({ messages, onReply }) {
-  const { me, items, target, setTarget, show, leave, setOnScreen } = messages;
+  const { me, items, target, setTarget, show, clear, setOnScreen } = messages;
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -54,7 +45,7 @@ function CallMessages({ messages, onReply }) {
     try {
       await onReply(target.chat, reply);
       setText('');
-      setTarget({ chat: target.chat, replyTo: target.replyTo }); // javab gayo: have e message pan 8 second ma jay
+      setTarget({ chat: target.chat, replyTo: target.replyTo }); // box khulu rahe, e j chat mate
       show({ id: `mine-${Date.now()}`, title: 'You', name: me.name, photo: me.photo, text: reply, mine: true });
     } catch (err) {
       setError(err.message);
@@ -65,15 +56,14 @@ function CallMessages({ messages, onReply }) {
 
   return (
     <div className={'call-chat' + (target ? ' replying' : '')} aria-live="polite">
+      {items.some((x) => !x.leaving) && (
+        <button type="button" className="call-msgs-close" onMouseDown={keepFocus} onClick={clear} title="Hide messages" aria-label="Hide messages">
+          ✕
+        </button>
+      )}
       <div className="call-msgs">
         {items.map((item) => (
-          <MessageCard
-            key={item.id}
-            item={item}
-            hold={item.id === target?.id}
-            onReply={() => setTarget(item)}
-            onExpire={() => leave(item.id)}
-          />
+          <MessageCard key={item.id} item={item} onReply={() => setTarget(item)} />
         ))}
       </div>
       {target && (

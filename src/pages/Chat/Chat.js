@@ -514,6 +514,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
 
     // Message badlayo (reaction / edit / badha mate delete): fakt aavela field badlo
     const onUpdated = ({ id, ...changes }) => {
+      if (changes.deleted_at) callMessages.leave([id]); // call ni screen parthi pan
       setMessages((old) =>
         old.map((m) => {
           if (m.id === id) return { ...m, ...changes };
@@ -569,7 +570,10 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     socket.on('message_error', onMessageError);
 
     // "Mara mate delete" -> list mathi kadho
-    const onHidden = ({ id }) => setMessages((old) => old.filter((m) => m.id !== id));
+    const onHidden = ({ id }) => {
+      setMessages((old) => old.filter((m) => m.id !== id));
+      callMessages.leave([id]);
+    };
     // Mara bija tab mathi "Clear chat" thayu
     const onChatCleared = ({ type, id }) => applyChatClearedRef.current?.(type, id);
     socket.on('chat_cleared', onChatCleared);
@@ -581,6 +585,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     // Samay puro thayela message server e bhunsya -> list mathi kadho, reply quote ma "deleted"
     const onExpired = ({ ids }) => {
       const gone = new Set(ids);
+      callMessages.leave(ids);
       setMessages((old) =>
         old
           .filter((m) => !gone.has(m.id))

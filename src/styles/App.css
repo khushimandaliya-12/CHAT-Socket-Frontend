@@ -1139,6 +1139,10 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 .call-screen.video.active, .call-screen.video.connecting { background: #000; }
 .call-big { position: absolute; inset: 0; background: #000; }
 .call-big video, .call-small video { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* PC: phone no ubho video kapay nahi, vachche aakho dekhay ane aaju-baju khali rahe */
+@media (min-width: 701px) {
+  .call-screen:not(.mini) .call-big video { object-fit: contain; }
+}
 .call-screen .tap-sound { position: absolute; inset: auto auto 50% 50%; z-index: 3; width: max-content; padding: 8px 14px; border-radius: 999px; transform: translateX(-50%); background: rgba(0, 0, 0, .7); color: #fff; font-size: 13px; font-weight: 700; }
 .call-big video.mirror, .call-small video.mirror { transform: scaleX(-1); }
 .call-big video.off, .call-small video.off { visibility: hidden; }
@@ -1185,6 +1189,13 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 .call-btn.decline:hover svg { background: #dc2626; }
 .call-btn.accept svg { background: #22c55e; animation: accept-bounce 1.2s ease-in-out infinite; }
 @keyframes accept-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+/* PC: button thoda nana, video vadhare dekhay (phone ma aangli mate mota j) */
+@media (min-width: 701px) {
+  .call-controls { gap: 16px; padding: 10px 18px; }
+  .call-btn { gap: 4px; }
+  .call-btn svg { width: 20px; height: 20px; padding: 11px; }
+  .call-btn small { font-size: 10px; }
+}
 
 /* Call upar aavta message (pardarshak) + tya j javab */
 .call-chat { position: absolute; left: 14px; bottom: 160px; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: min(300px, calc(100% - 160px)); pointer-events: none; transition: bottom .25s ease-out; }
@@ -1192,6 +1203,9 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
 /* DP + lakhan, patti nathi: safed video par pan vanchay te mate akshar ni aaspas kali kinari */
 .call-msgs { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 100%; }
 .call-chat > .call-msgs { pointer-events: none; }
+/* Message chhupavva nu nanu ✕ */
+.call-msgs-close { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff; font-size: 13px; }
+.call-msgs-close:hover { background: rgba(0, 0, 0, .65); }
 .call-msg { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 2px 0; background: none; color: #fff; text-align: left; font-size: 15px; font-weight: 600; line-height: 1.3; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 6px rgba(0, 0, 0, .8); pointer-events: auto; animation: fade-up .25s ease-out; transition: opacity .4s; }
 .call-msg .avatar { text-shadow: none; }
 .call-msg > span:last-child { display: -webkit-box; overflow: hidden; padding: 0 3px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }

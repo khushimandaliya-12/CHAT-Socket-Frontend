@@ -5,6 +5,8 @@ const MAX_SHOWN = 4;
 // Call ni moti screen upar dekhata message (components/Chat/CallMessages.js).
 //   item = { id, chat: { type, id }, title, name, photo, text, replyTo, locked?, mine? }   me = { name, photo } (mara message mate)
 //   title dekhatu nathi (fakt DP + lakhan), screen reader mate che
+//   Message potani mele jata nathi: chhella MAX_SHOWN rahe, navo aave to sauthi juno upar jay
+//   leave(ids) = aa message kadho (delete / samay puro), clear() = ✕ thi badha chhupavo (navo aave to fari dekhay)
 //   leaving = upar jata jata zankho thay che, pachhi yaadi mathi nikle
 //   replyTo = javab kone jashe (group no message hoy to group nu naam, ek vyakti nahi)
 //   show(item) -> dekhadyu to true; moti screen na hoy (nani bari / call nathi) to false, etle roj nu popup batavvu
@@ -25,7 +27,8 @@ export default function useCallMessages(me) {
     });
     return true;
   }, []);
-  const leave = useCallback((id) => setItems((old) => old.map((x) => (x.id === id ? { ...x, leaving: true } : x))), []);
+  const leave = useCallback((ids) => setItems((old) => old.map((x) => (ids.includes(x.id) ? { ...x, leaving: true } : x))), []);
+  const clear = useCallback(() => setItems((old) => old.map((x) => ({ ...x, leaving: true }))), []);
 
   // Zankho thai gayelo message kadho
   const anyLeaving = items.filter((x) => x.leaving).map((x) => x.id).join();
@@ -44,5 +47,5 @@ export default function useCallMessages(me) {
     setTarget(null);
   }, []);
 
-  return { me, items, target, setTarget, show, leave, setOnScreen };
+  return { me, items, target, setTarget, show, leave, clear, setOnScreen };
 }
