@@ -15,30 +15,30 @@ const reveal = async (row, text) => {
 
 beforeEach(() => localStorage.clear());
 
-test('hide pachhi refresh ma pan chhupi, akshar valo sacho PIN lakho to pachhi dekhay', async () => {
-  reply(200);
-  const first = setup();
-  expect(first.current.hidden).toBe(false);
-  act(() => first.current.hide());
-
-  const row = setup(); // refresh
-  expect(row.current.hidden).toBe(true);
-  expect(await reveal(row, ' Khushi@12 ')).toBe(true);
-  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({ pin: 'Khushi@12' });
-  expect(row.current.hidden).toBe(false);
-  expect(setup().current.hidden).toBe(false);
-  expect(row.current.takeVerified()).toBe(true); // pehli vaar PIN vagar khule
-  expect(row.current.takeVerified()).toBe(false); // pachhi PIN joie
-});
-
-test('hide na karyu hoy ke fari hide karo to PIN joie', async () => {
+test('search ma sacho PIN: thodi vaar dekhay, bahar nikalta ke refresh ma fari chhupay', async () => {
   reply(200);
   const row = setup();
-  expect(row.current.takeVerified()).toBe(false);
+  expect(row.current.visible).toBe(true);
+  act(() => row.current.hide());
+  expect(row.current.visible).toBe(false);
+
+  expect(await reveal(row, ' Khushi@12 ')).toBe(true);
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({ pin: 'Khushi@12' });
+  expect(row.current).toMatchObject({ visible: true, revealed: true, hidden: true });
+  expect(setup().current.visible).toBe(false); // refresh
+
+  act(() => row.current.conceal());
+  expect(row.current.visible).toBe(false);
+});
+
+test('unhide karo to j kayam dekhay', async () => {
+  reply(200);
+  const row = setup();
   act(() => row.current.hide());
   await reveal(row, '1234');
-  act(() => row.current.hide());
-  expect(row.current.takeVerified()).toBe(false);
+  act(() => row.current.unhide());
+  expect(row.current).toMatchObject({ visible: true, revealed: false, hidden: false });
+  expect(setup().current.visible).toBe(true); // refresh
 });
 
 test('khoto PIN: chhupi j rahe', async () => {

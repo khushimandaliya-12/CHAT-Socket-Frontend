@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import useBackClose from '../../hooks/useBackClose';
 
-// Sidebar ma "🔒 Locked chats" ni line, jamni baju ⋮ -> "Hide locked chats"
-function LockedChatsRow({ onOpen, onHide }) {
+// Sidebar ma "🔒 Locked chats" ni line, jamni baju ⋮ -> Hide, athva chhupayeli hoy (search thi khuli) to Unhide
+function LockedChatsRow({ hidden, onOpen, onHide, onUnhide }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   useBackClose(open, () => setOpen(false));
@@ -43,10 +43,10 @@ function LockedChatsRow({ onOpen, onHide }) {
               role="menuitem"
               onClick={() => {
                 setOpen(false);
-                onHide();
+                (hidden ? onUnhide : onHide)();
               }}
             >
-              🙈 Hide locked chats
+              {hidden ? '👁️ Unhide locked chats' : '🙈 Hide locked chats'}
             </button>
           </div>
         )}

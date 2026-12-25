@@ -1482,8 +1482,15 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         submitLabel: 'Hide',
       },
     );
-  // Search ma hamna PIN nakhi ne line kholi hoy to sidhu, nahi to PIN
-  const openLockedChats = () => (lockedRow.takeVerified() ? setShowLocked(true) : askPin(() => setShowLocked(true)));
+  // Search ma PIN nakhi ne line kholi hoy to sidhu, nahi to PIN
+  const openLockedChats = () => (lockedRow.revealed ? setShowLocked(true) : askPin(() => setShowLocked(true)));
+  // Yaadi mathi bahar: Hide karelu hoy to line ane khuli locked chat fari chhupay (Unhide karo tya sudhi)
+  const closeLockedChats = () => {
+    setShowLocked(false);
+    if (!lockedRow.hidden) return;
+    lockedRow.conceal();
+    if (active?.locked) closeChat();
+  };
 
   // ---------- Mute / Archive / Block ----------
   const patchChat = (chat, changes) => {
@@ -1617,7 +1624,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   // ---------- Phone nu "back": chhelle khulelu bandh karo ----------
   // Call chalu hoy ne biju kai khulu na hoy: ek vaar cheto, jethi bhool thi call na kapay
   useBackClose(inAnyCall, () => showCallNotice('Call is still on. Go back again to leave'), { atBottom: true });
-  useBackClose(showLocked, () => setShowLocked(false));
+  useBackClose(showLocked, closeLockedChats);
   useBackClose(showArchived, () => setShowArchived(false));
   useBackClose(showStarred, () => setShowStarred(false));
   useBackClose(showCalls, () => setShowCalls(false));
@@ -1770,6 +1777,12 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   // Locked chat badhe thi chhupi (archived ma pan), fakt "🔒 Locked chats" (PIN pachhi) ma
   const lockedChats = chats.filter((c) => c.locked);
   const lockedRow = useLockedRow(me.id);
+  // Search thi line dekhadi pan bija ni chat kholi -> line fari chhupavo
+  const { conceal: concealLockedRow } = lockedRow;
+  useEffect(() => {
+    if (selected && !active?.locked) concealLockedRow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.key]);
   // Search ma Enter: lakhelu chat lock no PIN hoy to chhupayeli line pachhi batavo
   const onSearchEnter = async () => {
     if (!lockedChats.length) return;
@@ -2093,13 +2106,20 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
               </button>
             )}
             {showLocked ? (
-              <button type="button" className="archived-row back" onClick={() => setShowLocked(false)}>
+              <button type="button" className="archived-row back" onClick={closeLockedChats}>
                 ← 🔒 Locked chats ({lockedChats.length})
               </button>
             ) : (
-              !lockedRow.hidden &&
+              lockedRow.visible &&
               !showArchived &&
-              lockedChats.length > 0 && <LockedChatsRow onOpen={openLockedChats} onHide={hideLockedRow} />
+              lockedChats.length > 0 && (
+                <LockedChatsRow
+                  hidden={lockedRow.hidden}
+                  onOpen={openLockedChats}
+                  onHide={hideLockedRow}
+                  onUnhide={lockedRow.unhide}
+                />
+              )
             )}
             {showLocked ? null : showArchived ? (
               <button type="button" className="archived-row back" onClick={() => setShowArchived(false)}>
