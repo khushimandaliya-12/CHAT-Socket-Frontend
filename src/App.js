@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Login from './pages/Login/Login';
 import Chat from './pages/Chat/Chat';
 import AdminPanel from './pages/Admin/AdminPanel';
+import { clearDrafts } from './hooks/useDrafts';
 import socket from './services/socket';
 import { apiFetch } from './services/api';
 import { disablePush, enablePush } from './services/notifications';
@@ -21,6 +22,8 @@ function App() {
 
   const logout = async () => {
     await disablePush().catch(() => {}); // have aa phone par notification nahi
+    const userId = getSession()?.user.id;
+    if (userId) clearDrafts(userId);
     clearSession();
     setSession(null);
     setView('chat');

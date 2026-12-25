@@ -31,6 +31,7 @@ import PollModal from '../../components/Chat/PollModal';
 import ChecklistModal from '../../components/Chat/ChecklistModal';
 import RemindModal from '../../components/Chat/RemindModal';
 import PinModal from '../../components/Chat/PinModal';
+import LockedChatsRow from '../../components/Chat/LockedChatsRow';
 import ViewOnceViewer from '../../components/Chat/ViewOnceViewer';
 import EffectOverlay from '../../components/Chat/EffectOverlay';
 import EventModal from '../../components/Chat/EventModal';
@@ -61,8 +62,12 @@ import RequestsPanel from '../../components/Chat/RequestsPanel';
 import SearchResults from '../../components/Chat/SearchResults';
 import useContacts from '../../hooks/useContacts';
 import useCallMessages from '../../hooks/useCallMessages';
+import { useDrafts } from '../../hooks/useDrafts';
+import { useInstall } from '../../services/install';
+import { chatToText, downloadText, exportFileName } from '../../utils/exportChat';
 import { keepFocusOnPhone } from '../../utils/keyboard';
 import useBackClose from '../../hooks/useBackClose';
+import useLockedRow from '../../hooks/useLockedRow';
 import useGroupCall from '../../hooks/useGroupCall';
 import useKeepBottom from '../../hooks/useKeepBottom';
 import useKeyboardView from '../../hooks/useKeyboardView';
@@ -108,7 +113,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const [selected, setSelected] = useState(null);
   const [members, setMembers] = useState([]); // khula group na members (+ kone kyan sudhi vanchyu)
   const [messages, setMessages] = useState([]);
-  const [text, setText] = useState('');
+  const { drafts, setDraft } = useDrafts(me.id); // dar chat nu adhuru lakhan
+  const [editText, setEditText] = useState(''); // edit thata message nu lakhan (draft ne na adke)
+  const installApp = useInstall(); // null = install nu button na batavo
   useKeyboardView(); // iPhone: keyboard khule to pan header sthir
   const keepBottomRef = useKeepBottom(); // keyboard khule to pan chhello message dekhay
   const bottomRef = useRef(null);
@@ -162,7 +169,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const [remindMsg, setRemindMsg] = useState(null); // "Remind me" popup kaya message mate
   const [reminderToast, setReminderToast] = useState(null); // samay thayo: { message, chat }
   const [hasLockPin, setHasLockPin] = useState(false); // chat lock PIN banavelo che?
-  const [pinPrompt, setPinPrompt] = useState(null); // PIN popup: { mode, title, onSubmit }
+  const [pinPrompt, setPinPrompt] = useState(null); // PIN popup: { mode, title, note?, submitLabel?, onSubmit }
   const [showLocked, setShowLocked] = useState(false); // locked chats ni yaadi (PIN pachhi)
   // ---------- 🎉 Message effect ----------
   const [effect, setEffect] = useState(null); // have pachhi na message sathe kayu effect (✨ menu)
@@ -178,6 +185,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   // ---------- Message par kaam ----------
   const [replyTo, setReplyTo] = useState(null); // kaya message no jawab aapiye chhiye
   const [editing, setEditing] = useState(null); // kayo message sudhariye chhiye
+  const text = editing ? editText : drafts[selected?.key] || ''; // message box nu lakhan
   const [forwardMsg, setForwardMsg] = useState(null); // forward popup
   const [deleteTargets, setDeleteTargets] = useState(null); // delete popup: [message, ...]
   const [selectedIds, setSelectedIds] = useState(null); // ghana message pasand: Set(id) | null (selection bandh)
@@ -484,8 +492,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         if (chat?.locked) {
           showNotification({
             title: '🔒 New message',
-            body: 'Open your locked chats to read it',
+            body: 'Tap to open',
             tag: 'locked_chats',
+            data: { chat: chatRef }, // popup ma dekhatu nathi, fakt tap mate
             alsoPushed: true,
             hasSound: true,
           });
@@ -632,9 +641,10 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     // 📅 Plan 1 kalak ma sharu thay che: reminder jevi j patti + popup
     const onEventReminder = ({ message, chat }) => {
       setReminderToast({ message, chat, label: 'Starting in 1 hour' });
+      const found = chatsRef.current.find((c) => c.type === chat.type && c.id === chat.id);
       showNotification({
         title: '📅 Starting in 1 hour',
-        body: message.event?.title || '',
+        body: found?.locked ? 'A plan in your locked chats' : message.event?.title || '',
         tag: `event_${message.id}`,
         data: { chat, messageId: message.id },
       });
@@ -738,8 +748,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   // "Wish" -> chat kholo ane shubhechha taiyar (mokalta confetti jate)
   const wishBirthday = (u) => {
     setBirthdayToast(null);
-    openChat({ ...u, type: 'user', key: chatKey('user', u.id) });
-    setTimeout(() => setText(`Happy birthday ${u.real_name}! 🎂🎉`), 0);
+    const key = chatKey('user', u.id);
+    openChat({ ...u, type: 'user', key });
+    setDraft(key, `Happy birthday ${u.real_name}! 🎂🎉`);
   };
 
   // Starred mathi chat kholi hoy to message aavya pachhi e message par jao
@@ -774,7 +785,8 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     const found = chat && chatsRef.current.find((c) => c.type === chat.type && c.id === chat.id);
     if (!found) return;
     if (messageId) openReminderRef.current?.({ message: { id: messageId }, chat }); // locked hoy to PIN mange
-    else if (!found.locked) setSelected(found);
+    else if (found.locked && selectedRef.current?.key !== found.key) askPin(() => setSelected(found)); // PIN pachhi sidhi e j chat
+    else setSelected(found);
   };
   const openFromNotificationRef = useRef(openFromNotification);
   openFromNotificationRef.current = openFromNotification;
@@ -822,6 +834,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       if (!open) return;
       closeNotifications(`chat_${open.type}_${open.id}`);
       closeNotifications(`call_${open.type}_${open.id}`);
+      if (open.locked) closeNotifications('locked_chats');
     };
     clear();
     document.addEventListener('visibilitychange', clear);
@@ -932,8 +945,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   };
 
   const onTextChange = (value) => {
-    setText(value);
     if (!selected) return;
+    if (editing) setEditText(value);
+    else setDraft(selected.key, value);
     if (!value) return stopTyping(); // badhu bhusi nakhyu
     if (typingTo.current?.key !== selected.key) {
       typingTo.current = selected;
@@ -1078,7 +1092,6 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       const target = editing;
       socket.emit('edit_message', { message_id: target.id, text }, (res) => res?.error && setFileError(res.error));
       setEditing(null);
-      setText('');
       stopTyping();
       return;
     }
@@ -1088,7 +1101,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     const chat = selected; // upload vachche chat badlay to pan sachi chat ma j jaay
     const caption = text;
     const replyId = replyTo?.id || null;
-    setText('');
+    setDraft(chat.key, '');
     setFileError('');
     setReplyTo(null);
     stopTyping();
@@ -1127,7 +1140,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         updateItem(item.id, { progress: null, error: err.message }); // tray ma rahe, fari mokli shakay
       }
     }
-    if (!captionSent) setText(caption); // ek pan file na gai to caption pachhu box ma
+    if (!captionSent) setDraft(chat.key, caption); // ek pan file na gai to caption pachhu box ma
     setUploading(false);
   };
 
@@ -1170,11 +1183,10 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     setReplyTo(null);
     clearPending();
     setEditing(m);
-    setText(m.text || '');
+    setEditText(m.text || '');
   };
 
   const cancelBanner = () => {
-    if (editing) setText('');
     setEditing(null);
     setReplyTo(null);
   };
@@ -1229,6 +1241,20 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       await apiFetch(`/chats/${chat.type}/${chat.id}/messages`, { method: 'DELETE' });
       applyChatCleared(chat.type, chat.id);
     } catch (err) {
+      setFileError(err.message);
+    }
+  };
+
+  // ---------- Export chat: aakhi chat .txt file ma download ----------
+  const exportChat = async (chat) => {
+    try {
+      const data = await apiFetch(chat.type === 'group' ? `/groups/${chat.id}/messages` : `/users/messages/${chat.id}`);
+      const list = chat.type === 'group' ? data.messages : data;
+      if (!list.length) return setFileError('No messages to export');
+      const senderOf = (m) => (m.sender_id === me.id ? me.name : nameOf(m.sender_id, m.sender_name));
+      downloadText(exportFileName(chat.name), chatToText(chat.name, list, senderOf));
+    } catch (err) {
+      if (err.status === 401) return onLogout();
       setFileError(err.message);
     }
   };
@@ -1402,10 +1428,11 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
 
   // ---------- 🔒 Chat lock ----------
   // PIN puchho; sacho hoy to then() chalave
-  const askPin = (then) =>
+  const askPin = (then, look) =>
     setPinPrompt({
       mode: 'verify',
       title: 'Enter chat lock PIN',
+      ...look,
       onSubmit: async ({ pin }) => {
         try {
           await apiFetch('/users/me/chat-lock/verify', { method: 'POST', body: { pin } });
@@ -1437,11 +1464,26 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     const lock = async () => {
       await updateSettings(chat, { locked: true });
       closeChat(); // list mathi chhupay, etle bandh
+      if (lockedRow.hidden) showCallNotice('Chat locked and hidden. Type your PIN in search and press Enter to see it');
     };
     if (hasLockPin) lock();
     else setupPin(lock);
   };
-  const openLockedChats = () => askPin(() => setShowLocked(true));
+  // "🔒 Locked chats" ni line pan chhupavo (hooks/useLockedRow.js). PIN pehla puchho, jethi khatri ke yaad che.
+  const hideLockedRow = () =>
+    askPin(
+      () => {
+        lockedRow.hide();
+        if (active?.locked) closeChat();
+      },
+      {
+        title: 'Hide locked chats',
+        note: 'Enter your chat lock PIN. To see locked chats again, type the same PIN in the search box and press Enter.',
+        submitLabel: 'Hide',
+      },
+    );
+  // Search ma hamna PIN nakhi ne line kholi hoy to sidhu, nahi to PIN
+  const openLockedChats = () => (lockedRow.takeVerified() ? setShowLocked(true) : askPin(() => setShowLocked(true)));
 
   // ---------- Mute / Archive / Block ----------
   const patchChat = (chat, changes) => {
@@ -1484,7 +1526,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         body: { text, send_at: sendAt },
       });
       setScheduled(list);
-      setText('');
+      setDraft(chat.key, '');
       stopTyping();
       return null;
     } catch (err) {
@@ -1727,6 +1769,18 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
 
   // Locked chat badhe thi chhupi (archived ma pan), fakt "🔒 Locked chats" (PIN pachhi) ma
   const lockedChats = chats.filter((c) => c.locked);
+  const lockedRow = useLockedRow(me.id);
+  // Search ma Enter: lakhelu chat lock no PIN hoy to chhupayeli line pachhi batavo
+  const onSearchEnter = async () => {
+    if (!lockedChats.length) return;
+    try {
+      if (!(await lockedRow.reveal(listSearch))) return;
+      setListSearch('');
+      setShowArchived(false);
+    } catch (err) {
+      showCallNotice(err.message);
+    }
+  };
   const visibleChats = chats.filter((c) => !c.locked);
   const archivedChats = visibleChats.filter((c) => c.archived);
   const archivedUnread = archivedChats.filter((c) => unread[c.key] > 0).length;
@@ -1759,6 +1813,16 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     const typers = typersIn(c.key);
     if (typers.length) {
       return <small className="typing">{c.type === 'group' ? groupTypingText(typers) : 'typing...'}</small>;
+    }
+    const draft = c.key !== selected?.key && drafts[c.key]?.trim();
+    if (draft) {
+      return (
+        <small className="user-preview">
+          <span>
+            <span className="draft-label">Draft:</span> {draft}
+          </span>
+        </small>
+      );
     }
     const m = c.last_message;
     const mine = m?.sender_id === me.id;
@@ -1914,6 +1978,17 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                     >
                       {dark ? '☀️ Light mode' : '🌙 Dark mode'}
                     </button>
+                    {installApp && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          installApp();
+                        }}
+                      >
+                        📲 Install app
+                      </button>
+                    )}
                     <div className="msg-menu-sep" />
                     <div className="theme-picker">
                       <small>🎨 Theme</small>
@@ -1965,7 +2040,13 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             <input
               value={listSearch}
               onChange={(e) => setListSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setListSearch('')}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setListSearch('');
+                if (e.key === 'Enter') onSearchEnter();
+              }}
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoComplete="off"
               placeholder="Search people and groups"
               aria-label="Search people and groups"
               maxLength={100}
@@ -2016,12 +2097,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                 ← 🔒 Locked chats ({lockedChats.length})
               </button>
             ) : (
+              !lockedRow.hidden &&
               !showArchived &&
-              lockedChats.length > 0 && (
-                <button type="button" className="archived-row" onClick={openLockedChats}>
-                  🔒 Locked chats
-                </button>
-              )
+              lockedChats.length > 0 && <LockedChatsRow onOpen={openLockedChats} onHide={hideLockedRow} />
             )}
             {showLocked ? null : showArchived ? (
               <button type="button" className="archived-row back" onClick={() => setShowArchived(false)}>
@@ -2254,6 +2332,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                     onSounds={() => setSoundsFor('chat')}
                     onDisappearing={() => setShowDisappearing(true)}
                     onToggleLock={() => toggleLock(active)}
+                    onExport={() => exportChat(active)}
                     onClearChat={() => clearChat(active)}
                     onToggleBlock={() => toggleBlock(active)}
                     onLeaveGroup={leaveGroup}
@@ -2593,6 +2672,8 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             mode={pinPrompt.mode}
             hasPin={hasLockPin}
             title={pinPrompt.title}
+            note={pinPrompt.note}
+            submitLabel={pinPrompt.submitLabel}
             onSubmit={pinPrompt.onSubmit}
             onClose={() => setPinPrompt(null)}
           />
@@ -2627,7 +2708,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
           <div className="reminder-toast" role="status">
             <span>
               {reminderToast.label ? '📅' : '🔔'} <b>{reminderToast.label || 'Reminder'}:</b>{' '}
-              {reminderToast.message.event?.title || shortText(reminderToast.message)}
+              {lockedChats.some((c) => c.type === reminderToast.chat.type && c.id === reminderToast.chat.id)
+                ? 'In your locked chats'
+                : reminderToast.message.event?.title || shortText(reminderToast.message)}
             </span>
             <button type="button" onClick={() => openReminder(reminderToast)}>
               Open

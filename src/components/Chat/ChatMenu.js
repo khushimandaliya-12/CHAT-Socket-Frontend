@@ -18,6 +18,7 @@ function ChatMenu({
   onSounds,
   onDisappearing,
   onToggleLock,
+  onExport,
   onClearChat,
   onToggleBlock,
   onLeaveGroup,
@@ -80,6 +81,7 @@ function ChatMenu({
           {item(chat.locked ? '🔓 Unlock chat' : '🔒 Lock chat', onToggleLock)}
           {item('🎨 Chat theme', onTheme)}
           {item('🎵 Custom sounds', onSounds)}
+          {item('💾 Export chat', onExport)}
           <div className="msg-menu-sep" />
           {item('🧹 Clear chat', onClearChat, 'danger')}
           {isGroup

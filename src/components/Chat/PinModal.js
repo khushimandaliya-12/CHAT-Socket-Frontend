@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { isValidPin, PIN_MAX, PIN_MIN } from '../../utils/chatLock';
 
 // Chat lock PIN popup:
 //   mode 'verify' -> PIN nakho (locked chats kholva / unlock karva)
+//                    note = samjan ni line, submitLabel = button nu lakhan
 //   mode 'set'    -> navo PIN banavo (juno hoy to hasPin=true: pehla juno PIN pan)
 // onSubmit({ pin, current_pin }) -> bhool hoy to lakhan pachhu aape (popup ma dekhay)
-function PinModal({ mode, hasPin, title, onSubmit, onClose }) {
+function PinModal({ mode, hasPin, title, note, submitLabel = 'Unlock', onSubmit, onClose }) {
   const [pin, setPin] = useState('');
   const [confirm, setConfirm] = useState('');
   const [current, setCurrent] = useState('');
@@ -17,17 +19,18 @@ function PinModal({ mode, hasPin, title, onSubmit, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const digits = (setter) => (e) => {
-    setter(e.target.value.replace(/\D/g, '').slice(0, 6)); // fakt ank, 6 sudhi
+  const change = (setter) => (e) => {
+    setter(e.target.value);
     setError('');
   };
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!/^\d{4,6}$/.test(pin)) return setError('PIN must be 4 to 6 digits');
-    if (mode === 'set' && pin !== confirm) return setError('PINs do not match');
+    const cleaned = pin.trim();
+    if (!isValidPin(cleaned)) return setError(`PIN must be ${PIN_MIN} to ${PIN_MAX} characters`);
+    if (mode === 'set' && cleaned !== confirm.trim()) return setError('PINs do not match');
     setSaving(true);
-    const err = await onSubmit({ pin, current_pin: current });
+    const err = await onSubmit({ pin: cleaned, current_pin: current.trim() });
     setSaving(false);
     if (err) setError(err);
     else onClose();
@@ -36,9 +39,11 @@ function PinModal({ mode, hasPin, title, onSubmit, onClose }) {
   const pinInput = (value, onChange, placeholder, autoFocus) => (
     <input
       className="pin-input"
-      type="password"
-      inputMode="numeric"
+      type="text" // "password" hoy to Chrome aane login password samji ne "Update password?" puchhe. Tapka CSS thi
+      maxLength={PIN_MAX}
       autoComplete="off"
+      autoCapitalize="none" // phone pehlo akshar jate moto na kare
+      spellCheck={false}
       value={value}
       onChange={onChange}
       placeholder={placeholder}
@@ -52,13 +57,16 @@ function PinModal({ mode, hasPin, title, onSubmit, onClose }) {
         <b className="modal-title">🔒 {title}</b>
         {mode === 'set' ? (
           <>
-            <small className="schedule-to">Locked chats are hidden from your chat list until you enter this PIN.</small>
-            {hasPin && pinInput(current, digits(setCurrent), 'Current PIN', true)}
-            {pinInput(pin, digits(setPin), 'New PIN (4-6 digits)', !hasPin)}
-            {pinInput(confirm, digits(setConfirm), 'Confirm new PIN')}
+            <small className="schedule-to">Locked chats leave your chat list and open only with this PIN.</small>
+            {hasPin && pinInput(current, change(setCurrent), 'Current PIN', true)}
+            {pinInput(pin, change(setPin), 'New PIN (letters or numbers)', !hasPin)}
+            {pinInput(confirm, change(setConfirm), 'Confirm new PIN')}
           </>
         ) : (
-          pinInput(pin, digits(setPin), 'Enter PIN', true)
+          <>
+            {note && <small className="schedule-to">{note}</small>}
+            {pinInput(pin, change(setPin), 'Enter PIN', true)}
+          </>
         )}
         {error && <small className="form-error">{error}</small>}
         <div className="modal-actions">
@@ -66,7 +74,7 @@ function PinModal({ mode, hasPin, title, onSubmit, onClose }) {
             Cancel
           </button>
           <button type="submit" className="btn-primary" disabled={saving}>
-            {saving ? 'Checking...' : mode === 'set' ? 'Save PIN' : 'Unlock'}
+            {saving ? 'Checking...' : mode === 'set' ? 'Save PIN' : submitLabel}
           </button>
         </div>
       </form>

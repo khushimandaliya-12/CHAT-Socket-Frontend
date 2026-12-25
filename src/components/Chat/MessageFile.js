@@ -1,8 +1,9 @@
 import { fileIcon, fileKind, fileUrl, formatSize } from '../../utils/file';
+import VoicePlayer from './VoicePlayer';
 
 // Message ni andar ni file:
 //   photo -> nani photo (click karo to moti khule)
-//   video / audio -> chat ma j play thay
+//   video / audio -> chat ma j play thay (voice message ma speed pan)
 //   biji file -> icon + naam + size, click karo to download
 function MessageFile({ message, onOpenImage }) {
   const { file_url, file_name, file_type, file_size } = message;
@@ -19,6 +20,7 @@ function MessageFile({ message, onOpenImage }) {
     case 'video':
       return <video className="msg-video" src={url} controls preload="metadata" />;
     case 'audio':
+      if (file_name?.startsWith('voice-')) return <VoicePlayer src={url} />;
       return <audio className="msg-audio" src={url} controls preload="metadata" />;
     default:
       return (
