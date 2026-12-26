@@ -62,6 +62,9 @@ import RequestsPanel from '../../components/Chat/RequestsPanel';
 import SearchResults from '../../components/Chat/SearchResults';
 import useContacts from '../../hooks/useContacts';
 import useCallMessages from '../../hooks/useCallMessages';
+import useTogether from '../../hooks/useTogether';
+import TogetherInvite from '../../components/Together/TogetherInvite';
+import TogetherScreen from '../../components/Together/TogetherScreen';
 import { useDrafts } from '../../hooks/useDrafts';
 import { useInstall } from '../../services/install';
 import { chatToText, downloadText, exportFileName } from '../../utils/exportChat';
@@ -202,8 +205,8 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   // Call no nano sandesh ("Missed call", "Call declined"...) - koi chat khuli na hoy to pan dekhay
   const [callNotice, setCallNotice] = useState('');
   const noticeTimer = useRef(null);
-  const showCallNotice = useCallback((text) => {
-    setCallNotice(text);
+  const showCallNotice = useCallback((text, icon = '📞') => {
+    setCallNotice(`${icon} ${text}`);
     clearTimeout(noticeTimer.current);
     noticeTimer.current = setTimeout(() => setCallNotice(''), 4000);
   }, []);
@@ -217,6 +220,9 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   groupCallRef.current = groupCallApi;
   const inAnyCall = Boolean(callApi.call) || groupCallApi.inCall;
   const callMessages = useCallMessages({ name: me.name, photo: profile?.avatar_url }); // call ni moti screen upar dekhata message
+  // ---------- 🎨 Saathe doro / 📺 saathe juo ----------
+  const showTogetherNotice = useCallback((text) => showCallNotice(text, '✨'), [showCallNotice]);
+  const together = useTogether({ onNotice: showTogetherNotice });
   const [dragging, setDragging] = useState(false); // file chat upar kheñchi ne laavya
   const [lightboxIndex, setLightboxIndex] = useState(null); // kai photo moti khuli che
 
@@ -1366,8 +1372,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const ackError = (res) => res?.error && setFileError(res.error);
 
   // ---------- ✏️ Doodle: doreli photo upload kari ne mokalo. Bhool hoy to lakhan pachhu (popup ma) ----------
-  const sendDoodle = async (file) => {
-    const chat = selected;
+  const sendDoodle = async (file, chat = selected) => {
     try {
       const uploaded = await apiUpload('/users/upload', file);
       emitMessage(chat, { text: '', file: uploaded, silent });
@@ -2521,6 +2526,8 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                   onCreateChecklist={isGroup ? () => setShowChecklistModal(true) : undefined}
                   onCreateEvent={isGroup ? () => setShowEventModal(true) : undefined}
                   onDoodle={() => setShowDoodle(true)}
+                  onDrawTogether={isGroup ? undefined : () => together.start(active, 'draw')}
+                  onWatchTogether={isGroup ? undefined : () => together.start(active, 'watch')}
                   silent={silent}
                   onToggleSilent={() => setSilent((v) => !v)}
                   effect={effect}
@@ -2601,6 +2608,30 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             onSounds={() => setSoundsFor('chat')}
           />
         )}
+        {together.session && (
+          <TogetherScreen
+            t={together}
+            me={me.id}
+            peerName={nameOf(together.session.peer.id, together.session.peer.name)}
+            onSendDrawing={(file) => {
+              const { id } = together.session.peer;
+              return sendDoodle(file, chats.find((c) => c.key === chatKey('user', id)));
+            }}
+            onNotice={showTogetherNotice}
+          />
+        )}
+        {together.invite && (
+          <TogetherInvite
+            invite={together.invite}
+            name={
+              lockedChats.some((c) => c.key === chatKey('user', together.invite.from))
+                ? 'Someone in your locked chats'
+                : nameOf(together.invite.from, together.invite.name)
+            }
+            onAccept={together.accept}
+            onDecline={together.decline}
+          />
+        )}
         {/* Call ni screen (aavto / jato / chalu) + nano sandesh */}
         <GroupCallScreen
           g={groupCallApi}
@@ -2616,7 +2647,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
           messages={callMessages}
           onReply={quickReply}
         />
-        {callNotice && <div className="call-notice">📞 {callNotice}</div>}
+        {callNotice && <div className="call-notice">{callNotice}</div>}
         {soundsFor === 'app' && <SoundModal app={profile} onChange={updateAppSounds} onClose={() => setSoundsFor(null)} />}
         {soundsFor === 'chat' && active && (
           <SoundModal

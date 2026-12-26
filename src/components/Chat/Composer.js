@@ -31,6 +31,8 @@ function Composer({
   onCreateChecklist, // ✅ group checklist (fakt group ma)
   onCreateEvent, // 📅 group plan (fakt group ma)
   onDoodle, // ✏️ chitra dori ne mokalo
+  onDrawTogether, // 🎨 ek j board par saathe doro (fakt private chat ma)
+  onWatchTogether, // 📺 YouTube saathe juo (fakt private chat ma)
   silent, // 🤫 chalu: have pachhi na message notification vagar
   onToggleSilent,
   effect, // ✨ have pachhi na message sathe aakhi screen animation (null = nahi)
@@ -242,6 +244,8 @@ function Composer({
               onAttach={() => fileRef.current.click()}
               onPickMedia={() => mediaRef.current.click()}
               onDoodle={onDoodle}
+              onDrawTogether={onDrawTogether}
+              onWatchTogether={onWatchTogether}
               onCreatePoll={onCreatePoll}
               onCreateChecklist={onCreateChecklist}
               onCreateEvent={onCreateEvent}

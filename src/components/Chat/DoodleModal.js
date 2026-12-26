@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { COLORS, SIZES } from '../../utils/board';
+import DrawTools from './DrawTools';
 
-const COLORS = ['#111827', '#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#ffffff'];
-const SIZES = [3, 6, 12];
 const SIZE = 600; // canvas na pixel (CSS ma nanu dekhay, photo saaf bane)
 const MAX_UNDO = 30;
 
@@ -111,40 +111,7 @@ function DoodleModal({ onSend, onClose }) {
           onPointerUp={onUp}
           onPointerCancel={onUp}
         />
-        <div className="doodle-tools">
-          <div className="doodle-colors">
-            {COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={'doodle-color' + (color === c ? ' on' : '')}
-                style={{ background: c }}
-                onClick={() => setColor(c)}
-                aria-label={c === '#ffffff' ? 'Eraser (white)' : `Color ${c}`}
-                title={c === '#ffffff' ? 'Eraser' : undefined}
-              />
-            ))}
-          </div>
-          <div className="doodle-sizes">
-            {SIZES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                className={size === s ? 'on' : ''}
-                onClick={() => setSize(s)}
-                aria-label={`Brush size ${s}`}
-              >
-                <span style={{ width: s * 1.6, height: s * 1.6 }} />
-              </button>
-            ))}
-            <button type="button" onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo">
-              ↶
-            </button>
-            <button type="button" onClick={clearAll} title="Clear" aria-label="Clear">
-              🗑️
-            </button>
-          </div>
-        </div>
+        <DrawTools color={color} onColor={setColor} size={size} onSize={setSize} onUndo={undo} onClear={clearAll} />
         {error && <small className="form-error">{error}</small>}
         <div className="modal-actions">
           <button type="button" className="btn-ghost" onClick={onClose}>

@@ -223,6 +223,20 @@ export const BellOffIcon = () => (
   </svg>
 );
 
+export const BrushIcon = () => (
+  <svg {...base}>
+    <path d="M20 4L10 14" />
+    <path d="M9 13c-2.5 0-4 1.6-4 3.6 0 1.4-.8 2.4-2 2.9 1.2.9 2.8 1.2 4.3 1 2.3-.3 4-1.9 4-4.2 0-1.8-1-3.3-2.3-3.3z" />
+  </svg>
+);
+
+export const WatchIcon = () => (
+  <svg {...base}>
+    <rect x="2" y="5" width="20" height="14" rx="3" />
+    <path d="M10 9l5 3-5 3z" />
+  </svg>
+);
+
 export const PollIcon = () => (
   <svg {...base}>
     <line x1="6" y1="20" x2="6" y2="13" />

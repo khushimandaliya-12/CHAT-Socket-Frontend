@@ -9,6 +9,7 @@ import { disablePush, enablePush } from './services/notifications';
 import { getSession, saveSession, clearSession, needsRenewal, onSessionChange } from './utils/session';
 import './styles/App.css';
 import './styles/animations.css';
+import './styles/together.css';
 
 function App() {
   // session = { user: { id, name }, token }. Browser fari kholo to pan localStorage mathi pacho male.

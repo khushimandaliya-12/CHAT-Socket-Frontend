@@ -4,6 +4,7 @@ import { EFFECTS } from '../../utils/effects';
 import {
   AttachIcon,
   BellOffIcon,
+  BrushIcon,
   CalendarIcon,
   ClockIcon,
   EditIcon,
@@ -12,6 +13,7 @@ import {
   PollIcon,
   SelectIcon,
   SparkleIcon,
+  WatchIcon,
 } from './Icons';
 
 // Message box no ＋ button: ochha vaprata badha kaam ek j dropdown ma.
@@ -23,6 +25,8 @@ function ComposerMenu({
   onAttach,
   onPickMedia,
   onDoodle,
+  onDrawTogether,
+  onWatchTogether,
   onCreatePoll,
   onCreateChecklist,
   onCreateEvent,
@@ -66,6 +70,8 @@ function ComposerMenu({
     { label: 'Attach files', Icon: AttachIcon, action: onAttach, narrow: true },
     { label: 'Photos & videos', Icon: ImageIcon, action: onPickMedia, narrow: true },
     { label: 'Doodle', Icon: EditIcon, action: onDoodle },
+    { label: 'Draw together', Icon: BrushIcon, action: onDrawTogether },
+    { label: 'Watch together', Icon: WatchIcon, action: onWatchTogether },
     { label: 'Poll', Icon: PollIcon, action: onCreatePoll },
     { label: 'Checklist', Icon: SelectIcon, action: onCreateChecklist },
     { label: 'Plan / event', Icon: CalendarIcon, action: onCreateEvent },
