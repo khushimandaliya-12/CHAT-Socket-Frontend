@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import socket from '../services/socket';
 
 // ======================================================================
-//  "Together" session (1-to-1): ek saathe dorvu ('draw') ke YouTube jovu ('watch')
+//  "Together" session (1-to-1): ek saathe dorvu ('draw'), YouTube jovu ('watch') ke ramvu ('game')
 //
-//  session = null athva { id, kind, peer: { id, name }, joined, peerAway, board | video, syncedAt }
+//  session = null athva { id, kind, peer: { id, name }, joined, peerAway, board | video | game, syncedAt }
 //    joined   = samne valo aavi gayo (nahi to haju raah)
 //    peerAway = samne vala nu net gayu / refresh kare che
 //    syncedAt = server pase thi taju chitra kyare aavyu (board / video aa badlay tyare fari goThvay)
@@ -79,6 +79,10 @@ export default function useTogether({ onNotice }) {
     update(null);
   }, [update]);
 
+  // 🎮 Niyam server tapase, ane navu chitra 'together:game' thi pachhu aave
+  const startGame = (type) => socket.emit('together:game-start', { type, round: session.game.round });
+  const playMove = (move) => socket.emit('together:game-move', { move, round: session.game.round });
+
   // Server nu taju chitra fari lo (refresh, net pachhu aavyu, ke board bharai gayu)
   const resync = useCallback(async () => {
     const id = sessionRef.current?.id || sessionStorage.getItem(SAVED_KEY);
@@ -103,6 +107,9 @@ export default function useTogether({ onNotice }) {
     const onPeer = ({ joined, away }) => {
       if (sessionRef.current) update({ ...sessionRef.current, joined, peerAway: away });
     };
+    const onGame = ({ id, game }) => {
+      if (sessionRef.current?.id === id) update({ ...sessionRef.current, game });
+    };
     const onEnded = ({ id, reason }) => {
       if (inviteRef.current?.id === id) {
         setInvite(null);
@@ -118,6 +125,7 @@ export default function useTogether({ onNotice }) {
     socket.on('together:invited', onInvited);
     socket.on('together:handled', onHandled);
     socket.on('together:peer', onPeer);
+    socket.on('together:game', onGame);
     socket.on('together:ended', onEnded);
     resync(); // page refresh thayu ne socket pehlethi jodayelu hoy
     return () => {
@@ -126,11 +134,12 @@ export default function useTogether({ onNotice }) {
       socket.off('together:invited', onInvited);
       socket.off('together:handled', onHandled);
       socket.off('together:peer', onPeer);
+      socket.off('together:game', onGame);
       socket.off('together:ended', onEnded);
     };
   }, [resync, update, onNotice]);
 
   useEffect(() => leave, [leave]); // chat screen j bandh (logout / admin panel)
 
-  return { session, invite, connected, starting, start, accept, decline, leave, resync };
+  return { session, invite, connected, starting, start, accept, decline, leave, resync, startGame, playMove };
 }

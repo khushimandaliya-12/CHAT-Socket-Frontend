@@ -578,6 +578,12 @@ body .sidebar .user { position: relative; margin: 2px 0; padding: 10px 12px; bor
 body .sidebar .user:hover { background: var(--side-2); transform: translateX(3px); }
 body .sidebar .user.active { background: var(--side-3); }
 body .sidebar .user.active::before { content: ''; position: absolute; left: -10px; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--brand); animation: bar-in .3s var(--ease-pop); }
+/* Chat list mathi kadho: mouse line par aave tyare. Phone ma (hover nathi) chat na ⋮ menu ma che. */
+.user-delete { position: absolute; right: 10px; bottom: 4px; display: flex; padding: 4px; border-radius: 8px; background: var(--side-3); color: var(--side-muted); opacity: 0; pointer-events: none; transition: opacity .15s, color .15s; }
+.user-delete svg { width: 16px; height: 16px; }
+.user:hover .user-delete, .user-delete:focus-visible { opacity: 1; pointer-events: auto; }
+.user-delete:hover { color: #f87171; }
+@media (hover: none) { .user-delete { display: none; } }
 body .sidebar .user-name { color: var(--side-text) !important; font-weight: 700; }
 body .sidebar .user-preview, body .sidebar .user-time, body .sidebar .hint { color: var(--side-muted); }
 body .sidebar .user-time.unread { color: var(--accent); }

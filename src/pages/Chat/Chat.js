@@ -43,7 +43,7 @@ import { firstTimeToday, isBirthdayToday } from '../../utils/birthday';
 import { autoEffect, reducedMotion } from '../../utils/effects';
 import { timerLabel } from '../../utils/disappearing';
 import { loadWallpapers, saveWallpapers } from '../../utils/wallpaper';
-import { SearchIcon, BackIcon } from '../../components/Chat/Icons';
+import { SearchIcon, BackIcon, TrashIcon } from '../../components/Chat/Icons';
 import { mediaKindOf, mediaLabel } from '../../utils/media';
 import useCall from '../../hooks/useCall';
 import {
@@ -270,7 +270,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       const next = { ...old };
       for (const item of list) {
         const key = chatKey(type, item.id);
-        next[key] = key === open ? 0 : item.unread_count || 0;
+        next[key] = key === open || item.hidden ? 0 : item.unread_count || 0;
       }
       return next;
     });
@@ -435,7 +435,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       // Sidebar: e chat no chhello message badlo ane ene sauthi upar lavo
       const moveToTop = (list, id) => {
         const item = list.find((x) => x.id === id);
-        return item ? [{ ...item, last_message: msg }, ...list.filter((x) => x.id !== id)] : list;
+        return item ? [{ ...item, last_message: msg, hidden: false }, ...list.filter((x) => x.id !== id)] : list;
       };
       if (inGroup) {
         if (!groupsRef.current.some((g) => g.id === msg.group_id)) loadGroups(); // navo group
@@ -927,6 +927,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
   const openChat = (chat) => setSelected(chat);
   const openFromSearch = (chat) => {
     setListSearch('');
+    if (chat.hidden) updateSettings(chat, { hidden: false }); // list mathi kadheli chat fari kholi -> pachhi list ma
     openChat(chat);
   };
   // Request sweekarai: navi chat turant kholo
@@ -1508,8 +1509,10 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
     try {
       const saved = await apiFetch(`/chats/${chat.type}/${chat.id}/settings`, { method: 'PUT', body: changes });
       patchChat(chat, saved);
+      return true;
     } catch (err) {
       setFileError(err.message);
+      return false;
     }
   };
 
@@ -1586,6 +1589,16 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       setFileError(err.message);
       return false;
     }
+  };
+
+  // Private chat mari list mathi kadho. Contact rahe: search thi khole ke navo message thay to pachhi list ma aave.
+  const deleteChat = async (chat) => {
+    const details = 'Your messages are kept. Search for the name to chat again, no new request needed.';
+    if (!window.confirm(`Delete ${chat.name} from your chat list?\n\n${details}`)) return;
+    const saved = await updateSettings(chat, { hidden: true });
+    if (!saved) return;
+    setUnread((old) => ({ ...old, [chat.key]: 0 }));
+    if (selectedRef.current?.key === chat.key) setSelected(null);
   };
 
   const toggleBlock = async (user) => {
@@ -1799,10 +1812,11 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
       showCallNotice(err.message);
     }
   };
-  const visibleChats = chats.filter((c) => !c.locked);
-  const archivedChats = visibleChats.filter((c) => c.archived);
+  const visibleChats = chats.filter((c) => !c.locked); // search ma badhi, list ma kadheli (hidden) sivay ni
+  const listedChats = visibleChats.filter((c) => !c.hidden);
+  const archivedChats = listedChats.filter((c) => c.archived);
   const archivedUnread = archivedChats.filter((c) => unread[c.key] > 0).length;
-  const mainChats = showLocked ? lockedChats : showArchived ? archivedChats : visibleChats.filter((c) => !c.archived);
+  const mainChats = showLocked ? lockedChats : showArchived ? archivedChats : listedChats.filter((c) => !c.archived);
   const unreadChats = mainChats.filter((c) => unread[c.key] > 0).length;
   const shownChats = mainChats.filter((c) => {
     if (filter === 'unread') return unread[c.key] > 0;
@@ -2191,6 +2205,20 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                     )}
                   </div>
                 </div>
+                {c.type === 'user' && !c.locked && (
+                  <button
+                    type="button"
+                    className="user-delete"
+                    onClick={(e) => {
+                      e.stopPropagation(); // chat na khule
+                      deleteChat(c);
+                    }}
+                    title="Delete chat"
+                    aria-label={`Delete chat with ${c.name}`}
+                  >
+                    <TrashIcon />
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -2360,6 +2388,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                     onExport={() => exportChat(active)}
                     onClearChat={() => clearChat(active)}
                     onToggleBlock={() => toggleBlock(active)}
+                    onDeleteChat={() => deleteChat(active)}
                     onLeaveGroup={leaveGroup}
                   />
                 </div>
@@ -2528,6 +2557,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
                   onDoodle={() => setShowDoodle(true)}
                   onDrawTogether={isGroup ? undefined : () => together.start(active, 'draw')}
                   onWatchTogether={isGroup ? undefined : () => together.start(active, 'watch')}
+                  onPlayTogether={isGroup ? undefined : () => together.start(active, 'game')}
                   silent={silent}
                   onToggleSilent={() => setSilent((v) => !v)}
                   effect={effect}
@@ -2603,6 +2633,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
             onToggleMute={() => updateSettings(active, { muted: !active.muted })}
             onToggleArchive={() => updateSettings(active, { archived: !active.archived })}
             onToggleBlock={() => toggleBlock(active)}
+            onDeleteChat={() => deleteChat(active)}
             onClearChat={() => clearChat(active)}
             onDisappearing={() => setShowDisappearing(true)}
             onSounds={() => setSoundsFor('chat')}

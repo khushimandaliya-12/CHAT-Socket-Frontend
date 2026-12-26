@@ -237,6 +237,13 @@ export const WatchIcon = () => (
   </svg>
 );
 
+export const GameIcon = () => (
+  <svg {...base}>
+    <rect x="2" y="6" width="20" height="12" rx="6" />
+    <path d="M8 10v4M6 12h4M15 13h.01M18 11h.01" />
+  </svg>
+);
+
 export const PollIcon = () => (
   <svg {...base}>
     <line x1="6" y1="20" x2="6" y2="13" />

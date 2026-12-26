@@ -14,6 +14,7 @@ function UserInfoPanel({
   onToggleMute,
   onToggleArchive,
   onToggleBlock,
+  onDeleteChat,
   onClearChat,
   onDisappearing,
   onSounds,
@@ -99,6 +100,11 @@ function UserInfoPanel({
           <button type="button" className="setting-row setting-action danger" onClick={onClearChat}>
             <span>🧹 Clear chat</span>
           </button>
+          {!user.locked && (
+            <button type="button" className="setting-row setting-action danger" onClick={onDeleteChat}>
+              <span>🗑️ Delete chat</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -33,6 +33,7 @@ function Composer({
   onDoodle, // ✏️ chitra dori ne mokalo
   onDrawTogether, // 🎨 ek j board par saathe doro (fakt private chat ma)
   onWatchTogether, // 📺 YouTube saathe juo (fakt private chat ma)
+  onPlayTogether, // 🎮 saathe ramo (fakt private chat ma)
   silent, // 🤫 chalu: have pachhi na message notification vagar
   onToggleSilent,
   effect, // ✨ have pachhi na message sathe aakhi screen animation (null = nahi)
@@ -246,6 +247,7 @@ function Composer({
               onDoodle={onDoodle}
               onDrawTogether={onDrawTogether}
               onWatchTogether={onWatchTogether}
+              onPlayTogether={onPlayTogether}
               onCreatePoll={onCreatePoll}
               onCreateChecklist={onCreateChecklist}
               onCreateEvent={onCreateEvent}

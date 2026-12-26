@@ -1,17 +1,23 @@
 import useBackClose from '../../hooks/useBackClose';
 import { TOGETHER_KINDS } from '../../utils/together';
+import GameTogether from './GameTogether';
 import SharedBoard from './SharedBoard';
 import WatchTogether from './WatchTogether';
 
-// Aakhi screen: upar naam + sthiti, niche saheli board ke video
+// Bandh karta pehla puchho (video ma kashu khovatu nathi)
+const LOSS_WARNING = {
+  draw: 'The drawing will be lost unless you send it to the chat.',
+  game: 'The game and the score will be lost.',
+};
+
+// Aakhi screen: upar naam + sthiti, niche saheli board, video ke ramat
 function TogetherScreen({ t, me, peerName, onSendDrawing, onNotice }) {
   const { session, connected } = t;
   const { icon, title } = TOGETHER_KINDS[session.kind];
-  const isDraw = session.kind === 'draw';
 
   const close = () => {
-    const warning = `Close for you and ${peerName}? The drawing will be lost unless you send it to the chat.`;
-    if (isDraw && session.joined && !window.confirm(warning)) return;
+    const warning = LOSS_WARNING[session.kind];
+    if (warning && session.joined && !window.confirm(`Close for you and ${peerName}? ${warning}`)) return;
     t.leave();
   };
   useBackClose(true, close);
@@ -36,7 +42,7 @@ function TogetherScreen({ t, me, peerName, onSendDrawing, onNotice }) {
           ✕
         </button>
       </header>
-      {isDraw ? (
+      {session.kind === 'draw' && (
         <SharedBoard
           key={session.syncedAt} // server nu taju chitra aave to board navethi
           board={session.board}
@@ -50,8 +56,20 @@ function TogetherScreen({ t, me, peerName, onSendDrawing, onNotice }) {
             t.resync();
           }}
         />
-      ) : (
+      )}
+      {session.kind === 'watch' && (
         <WatchTogether video={session.video} me={me} disabled={!connected} onNotice={onNotice} />
+      )}
+      {session.kind === 'game' && (
+        <GameTogether
+          game={session.game}
+          me={me}
+          peerName={peerName}
+          joined={session.joined}
+          disabled={!connected}
+          onStart={t.startGame}
+          onMove={t.playMove}
+        />
       )}
     </section>
   );

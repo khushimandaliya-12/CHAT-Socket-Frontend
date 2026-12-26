@@ -34,3 +34,51 @@
 
 .together-invite { width: max-content; border-radius: 22px; }
 .together-invite > span { white-space: normal; line-height: 1.3; }
+
+/* ---------- 🎮 Play together ----------
+   Pahelo khiladi (bolavnar) = --p0, bijo = --p1 */
+.together-body.game { --p0: #ef4444; --p1: #f5b301; align-items: center; }
+.together-body.game > * { flex-shrink: 0; }
+.game-picker { display: grid; gap: 10px; width: 100%; max-width: 420px; }
+.game-picker button { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); text-align: left; }
+.game-picker button:hover:not(:disabled) { background: var(--hover); border-color: var(--brand); }
+.game-picker button > span:first-child { font-size: 30px; }
+.game-picker b, .game-picker small { display: block; }
+.game-picker small { margin-top: 2px; color: var(--muted); font-size: 13px; }
+
+.game-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; width: 100%; max-width: 420px; font-weight: 700; }
+.game-score span { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.game-score span:last-child { flex-direction: row-reverse; }
+.game-score span em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
+.game-score i { flex-shrink: 0; width: 12px; height: 12px; border-radius: 50%; }
+.game-score strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.game-status { margin: 0; min-height: 26px; font-size: 18px; font-weight: 700; text-align: center; }
+.p0 { --player: var(--p0); }
+.p1 { --player: var(--p1); }
+.game-score i, .game-grid.four .p0, .game-grid.four .p1 { background: var(--player); }
+
+.game-grid { display: grid; gap: 8px; width: min(100%, 420px, calc(100dvh - 290px)); min-width: 220px; }
+.game-grid button { aspect-ratio: 1; min-width: 0; padding: 0; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); color: var(--player); }
+.game-grid button:disabled { cursor: default; opacity: 1; }
+.game-grid.ttt button { font-size: clamp(36px, 14vw, 72px); font-weight: 800; line-height: 1; }
+.game-grid.ttt button:not(:disabled):hover { background: var(--hover-2); }
+.game-grid.four { gap: 6px; width: min(100%, 460px, calc((100dvh - 290px) * 7 / 6)); padding: 10px; border-radius: 16px; background: var(--brand-dark); }
+.game-grid.four button { border: 0; border-radius: 50%; }
+.game-grid.four button:not(:disabled):hover { box-shadow: inset 0 0 0 3px var(--accent); }
+.game-grid button.win { animation: game-win .7s ease-in-out infinite alternate; }
+.game-grid.ttt button.win { background: var(--brand-soft-2); }
+.game-grid.four button.win { box-shadow: 0 0 0 3px #fff; }
+@keyframes game-win { to { transform: scale(.88); } }
+@media (prefers-reduced-motion: reduce) { .game-grid button.win { animation: none; } }
+
+.game-hands { display: flex; justify-content: center; gap: 40px; }
+.game-hands figure { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0; }
+.game-hands figure > span { font-size: 72px; line-height: 1.2; }
+.game-hands figcaption { color: var(--muted); font-size: 13px; }
+.game-choices { display: flex; gap: 10px; }
+.game-choices button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 92px; padding: 12px 8px; border: 2px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); font-size: 13px; }
+.game-choices button span { font-size: 38px; line-height: 1.2; }
+.game-choices button.on { border-color: var(--brand); background: var(--brand-soft); }
+.game-choices button:disabled:not(.on) { opacity: .45; cursor: default; }
+.game-actions { display: flex; gap: 10px; }
+.game-change { padding: 10px 14px; border-radius: 12px; background: var(--surface-2); color: var(--text); font-weight: 600; }

@@ -3,7 +3,7 @@ import useBackClose from '../../hooks/useBackClose';
 import { timerLabel } from '../../utils/disappearing';
 
 // Chat header na jamni baju "⋮" menu: khuli chat par thata badha kaam ek jagya e.
-//   Private chat: Contact info ... Block.   Group: Group info ... Exit group.
+//   Private chat: Contact info ... Delete chat.   Group: Group info ... Exit group.
 // Bahar click ke Esc thi bandh thay.
 function ChatMenu({
   chat,
@@ -21,6 +21,7 @@ function ChatMenu({
   onExport,
   onClearChat,
   onToggleBlock,
+  onDeleteChat,
   onLeaveGroup,
 }) {
   const [open, setOpen] = useState(false);
@@ -87,6 +88,7 @@ function ChatMenu({
           {isGroup
             ? item('🚪 Exit group', onLeaveGroup, 'danger')
             : item(chat.blocked ? `✅ Unblock ${chat.name}` : `⛔ Block ${chat.name}`, onToggleBlock, 'danger')}
+          {!isGroup && !chat.locked && item('🗑️ Delete chat', onDeleteChat, 'danger')}
         </span>
       )}
     </span>
