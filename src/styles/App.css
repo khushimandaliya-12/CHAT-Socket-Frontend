@@ -61,6 +61,7 @@ button { cursor: pointer; border: none; }
 .attach-item.has-error { outline: 1px solid #d93025; }
 .attach-item.has-error small { color: #d93025; }
 .attach-thumb { width: 44px; height: 44px; flex-shrink: 0; border-radius: 6px; object-fit: cover; }
+.attach-open { display: flex; flex-shrink: 0; padding: 0; border-radius: 6px; background: none; cursor: zoom-in; }
 .attach-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 26px; background: var(--surface-2); }
 .attach-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .attach-info b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -910,6 +911,7 @@ body.dark.theme-cherry {
 /* Moti screen par message ane message box vachche (bahu pahola na thay) */
 .messages { gap: 2px; padding: 16px max(24px, calc((100% - 880px) / 2)) 12px; }
 .composer-wrap { padding-left: max(24px, calc((100% - 880px) / 2)); padding-right: max(24px, calc((100% - 880px) / 2)); }
+.attach-tray { padding: 8px max(24px, calc((100% - 880px) / 2)) 0; }
 .typing-row { padding-left: max(24px, calc((100% - 880px) / 2)); }
 .msg-row { max-width: 72%; }
 .msg-row.g-first { margin-top: 10px; }
@@ -1011,7 +1013,7 @@ body.dark .chat { background-color: var(--chat-bg); background-image: var(--patt
   .emoji-grid button { font-size: 22px; }
   .mention-list { left: 8px; right: 8px; min-width: 0; }
   .undo-bar { margin: 0 8px 6px; }
-  .attach-tray { padding: 8px; }
+  .attach-tray { padding: 8px 8px 0; }
   .attach-item { width: 180px; }
   .chat-search { padding: 6px 10px; }
   .chat-search-count { min-width: 0; }

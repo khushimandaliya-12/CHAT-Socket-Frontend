@@ -2816,7 +2816,7 @@ function Chat({ me, onLogout, onSession, onOpenAdmin }) {
         )}
         {lightboxIndex !== null && images[lightboxIndex] && (
           <Lightbox
-            images={images}
+            images={images.map((m) => ({ name: m.file_name, url: fileUrl(m.file_url) }))}
             index={lightboxIndex}
             onChange={setLightboxIndex}
             onClose={() => setLightboxIndex(null)}

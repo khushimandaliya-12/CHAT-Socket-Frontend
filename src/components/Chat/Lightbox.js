@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
-import { fileUrl } from '../../utils/file';
 
 // Photo ne aakhi screen par moti batave. ← → thi aagal-paachhal, Esc thi bandh.
-//   images = photo vala badha messages, index = atyare kai photo khuli che
+//   images = [{ name, url }], index = atyare kai photo khuli che
 function Lightbox({ images, index, onChange, onClose }) {
   const current = images[index];
   const hasPrev = index > 0;
@@ -19,16 +18,16 @@ function Lightbox({ images, index, onChange, onClose }) {
   }, [index, hasPrev, hasNext, onChange, onClose]);
 
   if (!current) return null;
-  const url = fileUrl(current.file_url);
+  const { name, url } = current;
 
   return (
     <div className="lightbox" onClick={onClose}>
       {/* andar click thi bandh na thay, fakt kali jagya par click thi */}
       <div className="lightbox-top" onClick={(e) => e.stopPropagation()}>
         <span>
-          {current.file_name} ({index + 1}/{images.length})
+          {name} ({index + 1}/{images.length})
         </span>
-        <a href={url} download={current.file_name} title="Download">⬇</a>
+        <a href={url} download={name} title="Download">⬇</a>
         <button type="button" onClick={onClose} title="Close (Esc)">✕</button>
       </div>
       {hasPrev && (
@@ -43,7 +42,7 @@ function Lightbox({ images, index, onChange, onClose }) {
           ‹
         </button>
       )}
-      <img src={url} alt={current.file_name} onClick={(e) => e.stopPropagation()} />
+      <img src={url} alt={name} onClick={(e) => e.stopPropagation()} />
       {hasNext && (
         <button
           type="button"
